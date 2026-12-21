@@ -49,23 +49,23 @@ flowchart LR
 |---|---|
 | Postgres | Neon in production; a separate Neon branch or local Docker for tests |
 | Host | An always-on plan on Railway, Render or Fly.io |
-| LLM provider and model | Any model with reliable tool calling; needed by Phase 6 |
+| Model on OpenRouter | Any model that supports tools; needed by Phase 6 |
 
 You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Create the npm workspaces layout from Arch 4, with strict TypeScript.
-- [ ] Set up ESLint, Prettier and Vitest.
-- [ ] Add environment loading that validates variables with Zod and fails at startup if one is missing.
-- [ ] Add `.env.example` covering the variables in Arch 14.
-- [ ] Create the Express app with `GET /healthz`, request ids and structured logs that redact secrets.
-- [ ] Add a Dockerfile and a CI workflow for typecheck, lint, tests and build. CI needs a Postgres service.
+- [x] Create the layout from Arch 4: a Python package managed by uv, and a React app in `web`.
+- [x] Set up Ruff, mypy, import checks and pytest, plus ESLint and Prettier for the web app.
+- [x] Add environment loading that validates variables with Pydantic and fails at startup if one is missing.
+- [x] Add `.env.example` covering the variables in Arch 14.
+- [x] Create the FastAPI app with `GET /healthz`, request ids and structured logs that redact secrets.
+- [x] Add a Dockerfile and a CI workflow for typecheck, lint, tests and build. CI needs a Postgres service.
 - [ ] Deploy the empty app.
 
 **Done when**
 
-- [ ] `npm run dev`, `npm test` and `npm run build` work from a clean clone.
+- [x] The server, web app, tests and web build all work from a clean clone.
 - [ ] CI passes on `main`.
 - [ ] The public `/healthz` URL returns 200.
 
@@ -75,10 +75,10 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Define every table from Arch 5 in Drizzle and generate the first migration.
+- [ ] Define every table from Arch 5 in SQLAlchemy and create the first Alembic migration.
 - [ ] Add the constraints that protect correctness: unique `carts.user_id`, unique `orders.confirmation_id`, unique (`cart_id`, `dish_id`) and positive quantities.
 - [ ] Add indexes for restaurants by city, dishes by restaurant, tokens by hash, and orders by `next_transition_at`.
-- [ ] Write Zod schemas for the dataset. Accept spice 0 to 5 and only the seven known allergens.
+- [ ] Write Pydantic models for the dataset. Accept spice 0 to 5 and only the seven known allergens.
 - [ ] Write the seed script as an upsert that keeps the original ids.
 - [ ] Compute each city's centre for users who have no address.
 
@@ -102,7 +102,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] Merge profile and cart constraints so that the stricter value always wins.
 - [ ] Check diet for `veg`, `eggetarian`, `jain` and `nonveg`.
 - [ ] Check allergens by tag and by dish name. Produce a warning for untracked allergens such as fish.
-- [ ] Define the shared error codes and messages in `packages/contracts`.
+- [ ] Define the shared error codes and messages in `twiggy.domain`.
 
 **Tasks: catalogue**
 
@@ -130,7 +130,7 @@ You will need to create these accounts and enter the secrets yourself.
 **Done when**
 
 - [ ] Sample intent 1 returns 6 matching dishes at spice 3 or above, with `SPEED_KMPH` at 20.
-- [ ] `packages/domain` imports no server, MCP or AI library, enforced by a lint rule.
+- [ ] `twiggy.domain` imports no server, MCP or model library, enforced by the import check.
 
 ## Phase 3: Checkout and orders
 
@@ -174,7 +174,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] One authentication middleware that accepts a cookie or a bearer token and yields a `userId`.
 - [ ] `POST /api/eval/token`, exactly as the contract states. `budget` is optional, because 39 of the 40 sample profiles omit it.
 - [ ] The remaining REST endpoints as thin calls into the domain layer.
-- [ ] Origin checks on cookie-authenticated writes, and rate limits.
+- [ ] Origin checks on cookie-authenticated writes, rate limits and a request size limit.
 
 **Tests**
 
@@ -221,7 +221,8 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Configure the model through the AI SDK, chosen by environment variable.
+- [ ] Connect to OpenRouter through the OpenAI client, with the model chosen by `LLM_MODEL`.
+- [ ] Confirm that the chosen model streams tool calls, and that OpenRouter reports token usage and cost.
 - [ ] Connect to `/mcp` with a short-lived token for the current user.
 - [ ] Write the prompt: ask-or-act rules, honesty about missing dishes, and tool results treated as data.
 - [ ] Run the tool loop with a limit of 8 steps, saving messages, trace and token usage.
@@ -261,7 +262,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] MCP token page, with connection instructions.
 - [ ] Loading, empty, error and reconnecting states.
 - [ ] Keyboard access, labels, contrast and a usable phone layout.
-- [ ] Serve the production build from the Node service.
+- [ ] Serve the production build from FastAPI.
 
 **Tests**
 
@@ -283,7 +284,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 - [ ] Build the runner: fresh eval user, intent, scripted replies, then final state from the API.
 - [ ] Map each `expect` field to a check.
-- [ ] Write the independent oracle, reading the raw dataset and importing nothing from `packages/domain`.
+- [ ] Write the independent oracle, reading the raw dataset and importing nothing from `twiggy.domain`.
 - [ ] Define how a clarifying question is detected, and spot-check those results by hand.
 - [ ] Mark the intents that have no matching dish, and report them separately.
 - [ ] Add the extra cases from Arch 13: all injected restaurants, closed restaurants, eggetarian, fish allergy, edits and high value.
@@ -293,7 +294,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] `npm run evals` works from a clean clone with only environment variables set.
+- [ ] `uv run python -m evals` works from a clean clone with only environment variables set.
 - [ ] At least 25 intents run end to end, with a target of 40.
 - [ ] There are zero constraint violations. Any violation blocks submission.
 - [ ] Remaining failures are listed, not hidden.
@@ -339,8 +340,8 @@ Bonus points require a feature to work live, so one finished feature is worth mo
 | Risk | Early action |
 |---|---|
 | The host sleeps or has a slow cold start | Choose an always-on plan in Phase 0 |
-| The free LLM tier limits eval runs | Check quotas before Phase 6; run intents one at a time with retries |
-| The model calls tools unreliably | Keep the provider swappable and compare models in Phase 8 |
+| Free OpenRouter models limit eval runs, and some may keep prompts | Check limits and data policy before Phase 6; run intents one at a time with retries |
+| The model calls tools unreliably | Compare OpenRouter models in Phase 8 by changing `LLM_MODEL` |
 | Graders handle budget traps differently from our second confirmation | Return a clear status and message, and explain the behaviour in the README |
 | Claude Desktop setup differs from the documentation | Test a real client in Phase 5, not at submission |
 | Production is reseeded by mistake | The seed only upserts catalogue data and never touches users or orders |

@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: twiggy
+          POSTGRES_DB: twiggy
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U twiggy"
+          --health-interval 2s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://twiggy:twiggy@localhost:5432/twiggy
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - run: uv run ruff format --check
+      - run: uv run ruff check
+      - run: uv run mypy
+      - run: uv run lint-imports
+      - run: uv run pytest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Check and build the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm run build
+      - name: Build the container and check its health
+        run: |
+          docker build -t twiggy-genie .
+          docker run -d --name app --network host \
+            -e DATABASE_URL="$TEST_DATABASE_URL" -e PUBLIC_URL=http://localhost:3000 twiggy-genie
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors \
+            http://localhost:3000/healthz || { docker logs app; exit 1; }

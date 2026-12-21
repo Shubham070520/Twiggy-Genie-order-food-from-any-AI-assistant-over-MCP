@@ -1,12 +1,12 @@
 # Twiggy Genie: Architecture
 
-**Status:** proposed design; nothing here is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phase 0 (the project skeleton) built. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
 ## 1. Summary
 
-Twiggy Genie is one Node service and one Postgres database. The service hosts the Commerce API, the MCP server, the Genie agent and the built web app on a single origin.
+Twiggy Genie is one Python service and one Postgres database. The service hosts the Commerce API, the MCP server, the Genie agent and the built web app on a single origin.
 
 Four ideas shape the design:
 
@@ -25,7 +25,7 @@ flowchart LR
         EV[Hidden tests and<br/>eval script]
     end
 
-    subgraph Service[Node service]
+    subgraph Service[FastAPI service]
         REST[REST routes<br/>/api/*]
         AGENT[Genie agent runtime]
         MCP[MCP server<br/>/mcp]
@@ -36,7 +36,7 @@ flowchart LR
     end
 
     DB[(Postgres)]
-    LLM[LLM provider]
+    LLM[OpenRouter]
 
     WEB -->|REST and SSE| REST
     REST -->|chat| AGENT
@@ -67,37 +67,37 @@ Trust boundaries:
 
 | Concern | Choice | Why |
 |---|---|---|
-| Language | TypeScript throughout | One set of types from database to UI |
-| HTTP server | Express | Works directly with the official MCP SDK's HTTP transport |
-| MCP | Official TypeScript SDK, Streamable HTTP | Required transport, with typed schemas |
-| Validation | Zod | One schema gives runtime checks, types and MCP JSON Schema |
-| Database | Postgres (Neon) with Drizzle | Transactions and row locks are central to safe checkout |
-| Agent | Vercel AI SDK | Streaming, tool loop and usage data; provider is swappable |
-| LLM | Any tool-calling model, set by environment variable | Lets the evals compare models |
-| Web app | React with Vite, served by the Node service | Same origin: no CORS, simple cookies, direct SSE |
-| Tests | Vitest and Playwright | Unit, integration and browser coverage |
+| Language | Python 3.13 for the backend and evals; TypeScript for the web app | Strict type checking in both |
+| HTTP server | FastAPI on Uvicorn | Async, typed requests and responses, and it can mount the MCP SDK's app |
+| MCP | Official Python SDK, Streamable HTTP | Required transport, with typed schemas |
+| Validation | Pydantic | One model gives runtime checks, types and MCP JSON Schema |
+| Database | Postgres (Neon) with async SQLAlchemy, psycopg and Alembic | Transactions and row locks are central to safe checkout |
+| Agent | A small tool loop of our own, using the OpenAI Python client | The confirmation gate needs full control over which tools each step can use |
+| LLM | OpenRouter; any model that supports tools, set by `LLM_MODEL` | One key and one API for many models, so the evals can compare them |
+| Web app | React with Vite, served by FastAPI | Same origin: no CORS, simple cookies, direct SSE |
+| Tests | pytest and Playwright | Unit, integration and browser coverage |
 
 **Why not Next.js on serverless?** The simulator and live tracking suit an always-on process. A single service also gives evaluators one base URL for both `/api/eval/token` and `/mcp`.
 
 ## 4. Repository layout
 
 ```text
-apps/
-  server/src/
-    http/          REST routes, SSE, middleware
-    mcp/           tool definitions, Streamable HTTP handler
-    agent/         prompt, tool loop, confirmation gate, memory
-    simulator/     order status ticker
-  web/src/         chat, tool trace, cart panel, tracking, profile
-packages/
-  domain/          catalogue, cart, checkout, orders, guardrail policy
-  db/              schema, migrations, seed script
-  contracts/       Zod schemas and error codes shared by all of the above
+src/twiggy/
+  app.py           builds the FastAPI app
+  config.py        settings from environment variables
+  api/             REST routes, SSE, errors, middleware
+  mcp/             tool definitions, Streamable HTTP handler
+  agent/           prompt, OpenRouter client, tool loop, confirmation gate
+  simulator/       order status ticker
+  domain/          catalogue, cart, checkout, orders, guardrails, error codes
+  db/              models, migrations, seed script
+tests/             unit and integration tests
 evals/             runner, intent adapter, oracle, reports
+web/               React app: chat, tool trace, cart panel, tracking, profile
 data/              provided dataset, unmodified
 ```
 
-`packages/domain` must not import Express, the MCP SDK or the AI SDK. That keeps the rules testable without a server or a model.
+`twiggy.domain` must not import FastAPI, the MCP SDK or the model client, and `evals` must not import `twiggy.domain`. An import check enforces both in CI. The first keeps the rules testable without a server or a model; the second keeps the eval oracle independent.
 
 ## 5. Data model
 
@@ -303,7 +303,7 @@ Row locks and the unique `orders.confirmation_id` mean two simultaneous calls pr
 
 ## 9. Guardrails
 
-All rules are pure functions in `packages/domain`: `(dish or cart, effective constraints) → allowed or a list of violations`. They run at search, add, update, preview and place.
+All rules are pure functions in `twiggy.domain`: `(dish or cart, effective constraints) → allowed or a list of violations`. They run at search, add, update, preview and place.
 
 **Effective constraints** are the profile combined with the cart's constraints, always taking the stricter value.
 
@@ -421,7 +421,7 @@ Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst 
 
 ### Evals (M6)
 
-`npm run evals` runs the sample intents end to end against a running server. All 40 are the target; 25 is the required minimum. For each intent, the runner:
+`uv run python -m evals` runs the sample intents end to end against a running server. All 40 are the target; 25 is the required minimum. For each intent, the runner:
 
 1. Creates a fresh user through `POST /api/eval/token`.
 2. Sends the intent to Genie, then answers follow-ups from a fixed script.
@@ -433,7 +433,7 @@ Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst 
 | Constraint violations | Any ordered or carted dish that breaks diet, allergens or a stated limit |
 | Tool calls | Mean per intent |
 | Latency | p50 and p95 per turn, and total per intent |
-| Cost | Token usage multiplied by a dated price table in the repo |
+| Cost | The cost OpenRouter reports for each response; if it is missing, token usage multiplied by a dated price table in the repo |
 
 **Impossible intents.** Some sample requests have no matching dish at an open restaurant in the user's city:
 
@@ -451,7 +451,7 @@ The runner scores these as successes only when the agent is honest about the gap
 
 **Independent oracle.** Violations are computed from the raw dataset by separate code, not by the production guardrail functions. Otherwise a guardrail bug would hide itself.
 
-**Honest numbers.** Each report records the model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
+**Honest numbers.** Each report records the exact OpenRouter model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
 
 ### Tests
 
@@ -470,7 +470,7 @@ flowchart LR
     GH[GitHub] -->|CI: typecheck, lint, tests| IMG[Container image]
     IMG --> HOST[Always-on container host]
     HOST --> NEON[(Neon Postgres)]
-    HOST --> LLM[LLM provider]
+    HOST --> LLM[OpenRouter]
 ```
 
 - **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
@@ -481,7 +481,7 @@ flowchart LR
 |---|---|
 | `DATABASE_URL` | Postgres connection |
 | `PUBLIC_URL` | Origin checks and MCP setup instructions |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | Model selection |
+| `OPENROUTER_API_KEY`, `LLM_MODEL` | Chat model. Without both, chat is off but the API and MCP server still run |
 | `CONFIRMATION_TTL_SECONDS` | Default 600 |
 | `HIGH_VALUE_THRESHOLD` | Default 2000 |
 | `SPEED_KMPH` | Default 20 |
@@ -498,6 +498,8 @@ flowchart LR
 | Omit descriptions from tools | Detect and filter injections | Filters miss novel phrasing; absent text cannot be followed |
 | Genie calls `/mcp` over HTTP | Call the domain layer directly | Slight latency cost, but every Genie order also exercises the MCP server |
 | Opaque tokens | JWTs | Immediate revocation; the lookup cost is negligible here |
+| Python backend with a React web app | TypeScript for everything | FastAPI, Pydantic and the official MCP SDK cover the backend well. The cost is that types are not shared with the web app |
+| Our own agent loop | LangGraph or an agent framework | The loop is short, and the confirmation gate stays easy to read and test |
 | One service | Separate services | Less to deploy and fewer failure points; module boundaries still allow a split |
 
 ### Bonus scope

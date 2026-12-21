@@ -1,0 +1,16 @@
+# Local development only. Port 5433 avoids clashing with an installed Postgres.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy
+      POSTGRES_DB: twiggy
+    ports: ['127.0.0.1:5433:5432']
+    volumes: ['db-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U twiggy']
+      interval: 2s
+      retries: 20
+volumes:
+  db-data:
