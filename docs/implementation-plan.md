@@ -75,12 +75,12 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Define every table from Arch 5 in SQLAlchemy and create the first Alembic migration.
-- [ ] Add the constraints that protect correctness: unique `carts.user_id`, unique `orders.confirmation_id`, unique (`cart_id`, `dish_id`) and positive quantities.
-- [ ] Add indexes for restaurants by city, dishes by restaurant, tokens by hash, and orders by `next_transition_at`.
-- [ ] Write Pydantic models for the dataset. Accept spice 0 to 5 and only the seven known allergens.
-- [ ] Write the seed script as an upsert that keeps the original ids.
-- [ ] Compute each city's centre for users who have no address.
+- [x] Define every table from Arch 5 in SQLAlchemy and create the first Alembic migration.
+- [x] Add the constraints that protect correctness: unique `carts.user_id`, unique `orders.confirmation_id`, unique (`cart_id`, `dish_id`) and positive quantities.
+- [x] Add indexes for restaurants by city, dishes by restaurant, tokens by hash, and orders by `next_transition_at`.
+- [x] Write Pydantic models for the dataset. Accept spice 0 to 5 and only the seven known allergens.
+- [x] Write the seed script as an upsert that keeps the original ids.
+- [x] Compute each city's centre for users who have no address.
 
 **Tests**
 
@@ -89,8 +89,8 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] The database has 120 restaurants, 3,000 dishes and 9 closed restaurants.
-- [ ] `R001` and `D0001` match the JSON files.
+- [x] The database has 120 restaurants, 3,000 dishes and 9 closed restaurants.
+- [x] `R001` and `D0001` match the JSON files.
 
 ## Phase 2: Catalogue, guardrails and cart
 

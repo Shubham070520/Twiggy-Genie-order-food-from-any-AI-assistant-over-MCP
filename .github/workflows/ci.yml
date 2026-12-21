@@ -55,6 +55,10 @@ jobs:
       - name: Build the container and check its health
         run: |
           docker build -t twiggy-genie .
+          for command in upgrade seed; do
+            docker run --rm --network host -e DATABASE_URL="$TEST_DATABASE_URL" \
+              -e PUBLIC_URL=http://localhost:3000 twiggy-genie python -m twiggy.db "$command"
+          done
           docker run -d --name app --network host \
             -e DATABASE_URL="$TEST_DATABASE_URL" -e PUBLIC_URL=http://localhost:3000 twiggy-genie
           curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors \

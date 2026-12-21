@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phase 0 (the project skeleton) built. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phase 0 (the project skeleton) and Phase 1 (the database) built. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -109,6 +109,7 @@ erDiagram
     users ||--o{ orders : places
     users ||--o{ confirmations : requests
     users ||--o{ conversations : has
+    cities ||--o{ restaurants : contains
     restaurants ||--o{ dishes : offers
     carts ||--o{ cart_items : contains
     dishes ||--o{ cart_items : "referenced by"
@@ -123,14 +124,15 @@ erDiagram
 | `users` | `id`, `email` (unique, nullable), `password_hash`, `is_eval` | Eval users have no email or password |
 | `profiles` | `user_id`, `address`, `city`, `lat`, `lng`, `diet`, `allergens[]`, `default_budget` | `diet` is `veg`, `jain`, `eggetarian` or `nonveg` |
 | `access_tokens` | `token_hash`, `user_id`, `kind`, `expires_at`, `revoked_at` | `kind` is `web`, `mcp` or `eval`; the raw token is never stored |
+| `cities` | `name`, `lat`, `lng` | The centre of each city's restaurants, worked out when seeding; the default location for users without one |
 | `restaurants` | `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `lat`, `lng`, `is_open`, `open_hours`, `description` | Dataset ids kept (`R001`); `description` is untrusted |
 | `dishes` | `id`, `restaurant_id`, `name`, `price`, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`, `prep_minutes`, `rating` | Dataset ids kept (`D0001`); `veg_type` is `veg`, `egg` or `nonveg`; spice runs 0 to 5 |
 | `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints`, `updated_at` | One cart row per user, one restaurant per cart. `version` rises on every change and is never reset, even when the cart is emptied |
-| `cart_items` | `cart_id`, `dish_id`, `quantity` | Unique on (`cart_id`, `dish_id`) |
+| `cart_items` | `cart_id`, `dish_id`, `quantity`, `updated_at` | Unique on (`cart_id`, `dish_id`); `updated_at` finds the last item changed |
 | `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at`, `superseded_at` | See section 8 |
 | `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `address`, `lat`, `lng`, `next_transition_at` | The unique key stops duplicate orders. The address is a snapshot, so later profile changes don't affect the order |
 | `order_items` | `order_id`, `dish_id`, `name`, `unit_price`, `quantity` | Snapshot, so later menu changes don't alter history |
-| `order_events` | `order_id`, `status`, `at` | Append-only audit and tracking history |
+| `order_events` | `order_id`, `status`, `at` | Append-only audit and tracking history; unique on (`order_id`, `status`) |
 | `conversations`, `messages` | `user_id`, `role`, `content`, `tool_trace` | Also holds the pending confirmation id |
 
 Money is stored as integer rupees, because every price in the dataset is a whole number.
@@ -139,7 +141,7 @@ Money is stored as integer rupees, because every price in the dataset is a whole
 
 ### Seeding
 
-The seed script is repeatable (upsert by dataset id). It validates every row, including the allergen vocabulary and the 0 to 5 spice range, and fails loudly on anything unexpected.
+`python -m twiggy.db upgrade` creates or updates the tables, and `python -m twiggy.db seed` loads the dataset. The seed script is repeatable (upsert by dataset id) and runs in one transaction, so a failure leaves nothing half loaded. It validates every row, including the allergen vocabulary and the 0 to 5 spice range, and fails loudly on anything unexpected.
 
 Allergens in **user profiles** also need normalising, because people and test profiles may use other words. For example, `groundnut` becomes `peanut`, `milk` becomes `dairy`, and `nuts` becomes both `tree_nut` and `peanut`.
 
@@ -475,7 +477,7 @@ flowchart LR
 ```
 
 - **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
-- **Release:** run migrations, start the server, check `/healthz`, then run an MCP smoke test.
+- **Release:** run `python -m twiggy.db upgrade`, start the server, check `/healthz`, then run an MCP smoke test.
 - **Health checks:** the container and host poll `/livez`, which does not touch the database. Polling `/healthz` would keep Neon awake all day and use up its compute hours.
 - **Logging:** structured JSON with request id, tool name, duration and error code.
 

@@ -19,6 +19,7 @@ WORKDIR /app
 RUN useradd --no-create-home app
 COPY --from=server /app/.venv ./.venv
 COPY --from=web /web/dist ./web/dist
+COPY data ./data
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_ENV=production
 USER app
 EXPOSE 3000

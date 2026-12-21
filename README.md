@@ -22,13 +22,20 @@ You need [uv](https://docs.astral.sh/uv/), Node 24 and Docker.
    docker compose up -d --wait
    ```
 
-2. Start the server:
+2. Create the tables and load the restaurants and dishes. Both commands are safe to repeat:
+
+   ```sh
+   uv run python -m twiggy.db upgrade
+   uv run python -m twiggy.db seed
+   ```
+
+3. Start the server:
 
    ```sh
    uv run python -m twiggy --reload
    ```
 
-3. In a second terminal, start the web app:
+4. In a second terminal, start the web app:
 
    ```sh
    npm run dev --prefix web
@@ -46,4 +53,6 @@ The web app runs at http://localhost:5173 and the server at http://localhost:300
 | `npm run lint --prefix web` and `npm run typecheck --prefix web` | Check the web app |
 | `npm run build --prefix web` | Build the web app, which the server then serves |
 
-Tests that need Postgres are skipped unless `TEST_DATABASE_URL` is set. [.env.example](.env.example) shows the local value.
+After changing `src/twiggy/db/models.py`, create a migration with `uv run python -m twiggy.db revision "what changed"`, then read it before committing.
+
+Tests that need Postgres are skipped unless `TEST_DATABASE_URL` is set. [.env.example](.env.example) shows the local value. They create their own temporary database and drop it afterwards.
