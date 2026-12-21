@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID
 
@@ -7,35 +7,26 @@ import pytest
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from tests.integration.shoppers import SPEED, new_shopper
-from twiggy.db.dataset import DishRow, load_catalogue
+from tests.integration.shoppers import (
+    BESIDE_PEANUT,
+    DATA,
+    ELSEWHERE,
+    FIRST,
+    PEANUT,
+    PLACES,
+    SECOND,
+    SPEED,
+    dish,
+    new_shopper,
+    refused,
+    run,
+    stated,
+)
 from twiggy.db.models import Cart, Dish, Profile, Restaurant
 from twiggy.domain import cart
 from twiggy.domain.cart import CartView
 from twiggy.domain.errors import DomainError, ErrorCode
-from twiggy.domain.guardrails import StatedConstraints
 from twiggy.domain.types import City, Diet
-
-DATA = load_catalogue()
-PLACES = {r.id: r for r in DATA.restaurants}
-
-
-def dish(wanted: Callable[[DishRow], bool], city: City = City.BENGALURU) -> DishRow:
-    """The first dish that fits, at an open restaurant in the city."""
-    return next(
-        d
-        for d in DATA.dishes
-        if wanted(d) and PLACES[d.restaurant_id].is_open and PLACES[d.restaurant_id].city == city
-    )
-
-
-FIRST = dish(lambda d: True)
-SECOND = dish(lambda d: d.restaurant_id == FIRST.restaurant_id and d.id != FIRST.id)
-ELSEWHERE = dish(lambda d: d.restaurant_id != FIRST.restaurant_id)
-PEANUT = dish(lambda d: "peanut" in d.allergens)
-BESIDE_PEANUT = dish(
-    lambda d: d.restaurant_id == PEANUT.restaurant_id and "peanut" not in d.allergens
-)
 
 
 async def add(engine: AsyncEngine, user: UUID, dish_id: str, *args: Any, **kw: Any) -> CartView:
@@ -56,17 +47,8 @@ async def version(engine: AsyncEngine, user: UUID) -> int:
         return found.scalar_one_or_none() or 0
 
 
-async def run(engine: AsyncEngine, statement: Any) -> None:
-    async with engine.begin() as connection:
-        await connection.execute(statement)
-
-
 def quantities(cart_view: CartView) -> dict[str, int]:
     return {item.dish_id: item.quantity for item in cart_view.items}
-
-
-def stated(**values: Any) -> StatedConstraints:
-    return StatedConstraints.model_validate(values)
 
 
 @pytest.fixture
@@ -82,13 +64,6 @@ async def closing(engine: AsyncEngine) -> AsyncIterator[None]:
         engine,
         update(Restaurant).where(Restaurant.id == FIRST.restaurant_id).values(is_open=True),
     )
-
-
-async def refused(call: Any) -> ErrorCode:
-    with pytest.raises(DomainError) as caught:
-        await call
-    assert caught.value.problem.next_step
-    return caught.value.problem.code
 
 
 # --- Quantities

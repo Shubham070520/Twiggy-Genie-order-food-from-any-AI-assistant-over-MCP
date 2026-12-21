@@ -20,6 +20,7 @@ _LAPSE_AFTER = text("interval '24 hours'")
 class Shopper:
     city: City
     location: Point
+    address: str
     diet: Diet
     allergens: tuple[str, ...]
     budget: int | None
@@ -38,6 +39,7 @@ async def load_shopper(connection: AsyncConnection, user_id: UUID) -> Shopper:
     row = (
         await connection.execute(
             select(
+                Profile.address,
                 Profile.city,
                 Profile.lat,
                 Profile.lng,
@@ -55,6 +57,8 @@ async def load_shopper(connection: AsyncConnection, user_id: UUID) -> Shopper:
     return Shopper(
         city=row.city,
         location=(row.lat, row.lng),
+        # Shown in every preview, so nobody is surprised by where the food goes.
+        address=row.address or f"{row.city} city centre (no street address saved)",
         diet=row.diet,
         allergens=tuple(row.allergens),
         budget=row.default_budget,

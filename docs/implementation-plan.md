@@ -138,14 +138,14 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Compute the cart hash from the cart version, dishes, quantities, prices, address and constraints.
-- [ ] Implement preview: recheck everything, then save a random confirmation id with its expiry and supersede earlier unused ids.
-- [ ] Implement placement as one transaction with row locks and the five checks in Arch 8.
-- [ ] Return a stage 2 confirmation when the total exceeds ₹2,000, the budget or the cart maximum.
-- [ ] Copy item names, prices and the delivery address into the order, then empty the cart and clear its price limit. Keep allergy and diet constraints.
-- [ ] Implement tracking and cancellation with conditional status updates.
-- [ ] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart. Query only while orders are active, so Neon can sleep.
-- [ ] Emit an event for every status change, for later use by SSE.
+- [x] Compute the cart hash from the cart version, dishes, quantities, prices, address and constraints.
+- [x] Implement preview: recheck everything, then save a random confirmation id with its expiry and supersede earlier unused ids.
+- [x] Implement placement as one transaction with row locks and the five checks in Arch 8.
+- [x] Return a stage 2 confirmation when the total exceeds ₹2,000, the budget or the cart maximum.
+- [x] Copy item names, prices and the delivery address into the order, then empty the cart and clear its price limit. Keep allergy and diet constraints.
+- [x] Implement tracking and cancellation with conditional status updates.
+- [x] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart. Query only while orders are active, so Neon can sleep.
+- [x] Emit an event for every status change, for later use by SSE.
 
 **Tests** (real Postgres)
 
@@ -159,8 +159,8 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] All the tests above pass repeatedly in CI, including the concurrent ones.
-- [ ] An order moves from PLACED to DELIVERED without manual steps.
+- [x] All the tests above pass repeatedly in CI, including the concurrent ones.
+- [x] An order moves from PLACED to DELIVERED without manual steps.
 
 ## Phase 4: Auth and REST API
 

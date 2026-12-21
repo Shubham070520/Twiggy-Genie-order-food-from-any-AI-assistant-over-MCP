@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 2 built: the project skeleton, the database, and the catalogue, cart and guardrail rules. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 3 built: the project skeleton, the database, the catalogue, cart and guardrail rules, and checkout with the order simulator. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -130,7 +130,7 @@ erDiagram
 | `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints`, `updated_at` | One cart row per user, one restaurant per cart. `version` rises on every change and is never reset, even when the cart is emptied |
 | `cart_items` | `cart_id`, `dish_id`, `quantity`, `updated_at` | Unique on (`cart_id`, `dish_id`); `updated_at` finds the last item changed |
 | `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at`, `superseded_at` | See section 8 |
-| `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `address`, `lat`, `lng`, `next_transition_at` | The unique key stops duplicate orders. The address is a snapshot, so later profile changes don't affect the order |
+| `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `address`, `lat`, `lng`, `prep_minutes`, `travel_minutes`, `next_transition_at` | The unique key stops duplicate orders. The address and times are snapshots, so later profile or menu changes don't affect the order |
 | `order_items` | `order_id`, `dish_id`, `name`, `unit_price`, `quantity` | Snapshot, so later menu changes don't alter history |
 | `order_events` | `order_id`, `status`, `at` | Append-only audit and tracking history; unique on (`order_id`, `status`) |
 | `conversations`, `messages` | `user_id`, `role`, `content`, `tool_trace` | Also holds the pending confirmation id |
@@ -197,8 +197,10 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-- The simulator ticks every second and advances orders whose `next_transition_at` has passed. `SIM_SPEED` compresses the timings for demos.
-- State lives in Postgres, so the simulator resumes after a restart. `track_order` also applies any overdue transitions before it answers.
+- The simulator advances orders whose `next_transition_at` has passed. It sleeps until the next step is due, or until an order is placed, so it makes no queries while no order is active and Neon can sleep. `SIM_SPEED` compresses the timings for demos.
+- An order waits 30 seconds in PLACED and 30 in ACCEPTED, which count towards its preparation time, so it arrives exactly at the ETA shown at checkout. Remaining minutes are given on the simulated clock.
+- Every status change is announced in the process after it is saved, and only to the user who owns the order.
+- State lives in Postgres, so the simulator resumes after a restart. Overdue steps are applied in order, each recorded at the time it was due. `track_order` also applies any overdue transitions before it answers.
 - Each transition is a conditional update (`WHERE id = ? AND status = ?`). If a cancellation and a transition race, exactly one wins.
 - Cancellation is allowed until preparation starts.
 
@@ -224,9 +226,9 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 | `get_menu` | `restaurant_id`, optional dish filters | `restaurant`, `dishes[]`, `hidden_count` |
 | `add_to_cart` | `dish_id`, `quantity`, `constraints`, `replace_cart` | `cart` |
 | `view_cart` | none | `cart` with items, total, ETA, `problems[]` that block ordering, and `warnings[]` that do not |
-| `preview_order` | none | `confirmation_id`, `expires_at`, `cart`, `total`, `eta_minutes`, `address`, `warnings[]` |
+| `preview_order` | none | `confirmation_id`, `expires_at`, `cart`, `total`, `eta_minutes`, `address`, `warnings[]`, `needs_second_confirmation` |
 | `place_order` | `confirmation_id` | `status: "placed"` and `order`, or `status: "confirmation_required"` and a new `confirmation_id` |
-| `track_order` | `order_id` (default: latest) | `status`, `history[]`, `eta_minutes` |
+| `track_order` | `order_id` (default: latest) | `order` with `status`, `history[]`, `eta_minutes`; `other_active_order_ids[]` |
 | `cancel_order` | `order_id` | `order` |
 | `update_cart_item` (extra) | `dish_id`, `quantity` (0 removes) | `cart` |
 
@@ -300,11 +302,11 @@ sequenceDiagram
 
 1. The confirmation exists and belongs to this user.
 2. It has not been consumed, superseded or expired. A superseded id returns `CONFIRMATION_INVALID`.
-3. The cart hash still matches. The hash covers the cart `version`, dishes, quantities, unit prices, address and constraints. Including the version means an old id cannot match a cart that was emptied and rebuilt with the same items.
+3. The cart hash still matches. The hash covers the cart `version`, dishes, quantities, unit prices, address and the constraints stated in chat. Profile diet and allergens are left out because step 4 checks them again and gives a clearer error. Including the version means an old id cannot match a cart that was emptied and rebuilt with the same items.
 4. The restaurant is open and every item passes the guardrails again.
 5. The total is within limits, or this is a stage 2 confirmation.
 
-Row locks and the unique `orders.confirmation_id` mean two simultaneous calls produce one order. Reusing a consumed id returns `CONFIRMATION_USED` with the existing order id, if there is one.
+The cart is locked first, then the confirmation, then the profile, restaurant and dishes, so nothing checked can change before the order is saved. These locks and the unique `orders.confirmation_id` mean two simultaneous calls produce one order. Reusing a consumed id returns `CONFIRMATION_USED` with the existing order id, if there is one.
 
 **Known limit.** With a third-party client, the server can prove a preview happened but not that a human said yes, because the client relays the answer. The tool descriptions instruct clients to ask. In Genie the gate in section 10 enforces it in code.
 

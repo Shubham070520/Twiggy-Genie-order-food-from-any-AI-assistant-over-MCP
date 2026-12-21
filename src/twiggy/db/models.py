@@ -229,6 +229,8 @@ class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
         CheckConstraint("total > 0", "total"),
+        CheckConstraint("prep_minutes > 0", "prep_minutes"),
+        CheckConstraint("travel_minutes >= 0", "travel_minutes"),
         Index(
             "ix_orders_next_transition_at",
             "next_transition_at",
@@ -246,6 +248,9 @@ class Order(Base):
     address: Mapped[str]
     lat: Mapped[float]
     lng: Mapped[float]
+    # Fixed when the order is placed, so a menu change does not move an active order.
+    prep_minutes: Mapped[int]
+    travel_minutes: Mapped[int]
     placed_at: Mapped[datetime] = mapped_column(server_default=func.now())
     next_transition_at: Mapped[datetime | None]
 

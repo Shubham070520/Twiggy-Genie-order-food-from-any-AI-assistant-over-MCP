@@ -118,10 +118,9 @@ def cart_problems(state: CartState) -> list[Problem]:
     return [problem for problem in problems if problem]
 
 
-def cart_warnings(state: CartState, speed_kmph: float) -> list[str]:
-    """Things the user should know, but may accept."""
+def over_limits(state: CartState) -> list[str]:
+    """The user's own price limits that this cart exceeds."""
     limits = state.shopper.constraints
-    minutes = state.eta_minutes(speed_kmph)
     warnings = []
     if limits.max_total is not None and state.total > limits.max_total:
         warnings.append(
@@ -131,6 +130,14 @@ def cart_warnings(state: CartState, speed_kmph: float) -> list[str]:
         warnings.append(
             f"The total of ₹{state.total} is over the user's usual budget of ₹{limits.budget}."
         )
+    return warnings
+
+
+def cart_warnings(state: CartState, speed_kmph: float) -> list[str]:
+    """Things the user should know, but may accept."""
+    limits = state.shopper.constraints
+    minutes = state.eta_minutes(speed_kmph)
+    warnings = over_limits(state)
     if (
         limits.max_eta_minutes is not None
         and minutes is not None
@@ -245,6 +252,12 @@ async def _set_quantity(
         .values(cart_id=cart_id, dish_id=dish_id, **values)
         .on_conflict_do_update(index_elements=[CartItem.cart_id, CartItem.dish_id], set_=values)
     )
+
+
+async def empty_cart(connection: AsyncConnection, cart_id: UUID, stated: StatedConstraints) -> None:
+    """Stated allergens and diet stay; price and time limits go."""
+    await connection.execute(delete(CartItem).where(CartItem.cart_id == cart_id))
+    await _save(connection, cart_id, None, stated.safety_only())
 
 
 def _check_quantity(quantity: int, lowest: int) -> None:
@@ -372,12 +385,10 @@ async def update_cart_item(
 
 
 async def clear_cart(engine: AsyncEngine, user_id: UUID, *, speed_kmph: float) -> CartView:
-    """Removes every dish. Stated allergens and diet stay; price and time limits go."""
     async with engine.begin() as connection:
         cart_id = await lock_cart(connection, user_id)
         state = await load_cart(connection, user_id)
         if state.lines:
-            await connection.execute(delete(CartItem).where(CartItem.cart_id == cart_id))
-            await _save(connection, cart_id, None, state.shopper.stated.safety_only())
+            await empty_cart(connection, cart_id, state.shopper.stated)
             state = await load_cart(connection, user_id)
         return cart_view(state, speed_kmph)

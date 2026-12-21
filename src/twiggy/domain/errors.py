@@ -108,3 +108,76 @@ def invalid_quantity(message: str) -> Problem:
         message=message,
         next_step="Ask the user for a quantity within the limit.",
     )
+
+
+def cart_empty() -> Problem:
+    return Problem(
+        code=ErrorCode.CART_EMPTY,
+        message="The cart is empty.",
+        next_step="Add a dish before previewing the order.",
+    )
+
+
+_PREVIEW_AGAIN = "Preview the order again, show it to the user and wait for their yes."
+
+
+def confirmation_invalid() -> Problem:
+    # The same for unknown, replaced and other users' ids, so nothing is revealed.
+    return Problem(
+        code=ErrorCode.CONFIRMATION_INVALID,
+        message="That confirmation id is not valid. No order was placed.",
+        next_step=_PREVIEW_AGAIN,
+    )
+
+
+def confirmation_expired() -> Problem:
+    return Problem(
+        code=ErrorCode.CONFIRMATION_EXPIRED,
+        message="That confirmation has expired. No order was placed.",
+        next_step=_PREVIEW_AGAIN,
+    )
+
+
+def confirmation_used(order_id: str | None) -> Problem:
+    if order_id:
+        return Problem(
+            code=ErrorCode.CONFIRMATION_USED,
+            message=f"This confirmation already placed order {order_id}. It was not ordered again.",
+            next_step="Track that order instead of placing it again.",
+        )
+    return Problem(
+        code=ErrorCode.CONFIRMATION_USED,
+        message="This was the first of two confirmations and did not place an order by itself.",
+        next_step="Ask the user again, then use the second confirmation id. "
+        "If you no longer have it, preview the order again.",
+    )
+
+
+def cart_changed() -> Problem:
+    return Problem(
+        code=ErrorCode.CART_CHANGED,
+        message="The cart, a price or the address changed after the preview. No order was placed.",
+        next_step=_PREVIEW_AGAIN,
+    )
+
+
+def order_not_found() -> Problem:
+    return Problem(
+        code=ErrorCode.NOT_FOUND,
+        message="No such order was found for this user.",
+        next_step="Track without an order id to see the latest order, or place one first.",
+    )
+
+
+def cannot_cancel(status: str) -> Problem:
+    if status == "CANCELLED":
+        return Problem(
+            code=ErrorCode.CANNOT_CANCEL,
+            message="This order is already cancelled.",
+            next_step="Nothing more is needed.",
+        )
+    return Problem(
+        code=ErrorCode.CANNOT_CANCEL,
+        message=f"This order can no longer be cancelled. Its status is {status}.",
+        next_step="Tell the user. Orders can be cancelled only before preparation starts.",
+    )

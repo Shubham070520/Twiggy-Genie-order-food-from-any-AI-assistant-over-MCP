@@ -1,18 +1,20 @@
 """Builds the web application."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Response
 
-from twiggy import db
+from twiggy import db, simulator
 from twiggy.api.errors import add_error_handlers
 from twiggy.api.middleware import RequestContextMiddleware
 from twiggy.api.schemas import Alive, Health
 from twiggy.api.web import WebApp
 from twiggy.config import Settings, load_settings
+from twiggy.domain.shop import Shop
 from twiggy.logs import configure_logging
 
 log = structlog.get_logger()
@@ -25,16 +27,28 @@ def create_app(
     web_dir: Path = WEB_DIR,
 ) -> FastAPI:
     engine = db.create_engine(settings.database_url.get_secret_value())
+    shop = Shop(
+        engine,
+        speed_kmph=settings.speed_kmph,
+        high_value_threshold=settings.high_value_threshold,
+        confirmation_ttl_seconds=settings.confirmation_ttl_seconds,
+        sim_speed=settings.sim_speed,
+    )
     check = check_database or (lambda: db.ping(engine))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if not settings.chat_enabled:
             log.warning("OPENROUTER_API_KEY or LLM_MODEL is not set; chat is unavailable")
+        simulation = asyncio.create_task(simulator.run(shop))
         yield
+        simulation.cancel()
+        with suppress(asyncio.CancelledError):
+            await simulation
         await engine.dispose()
 
     app = FastAPI(title="Twiggy", lifespan=lifespan)
+    app.state.shop = shop
     app.add_middleware(RequestContextMiddleware)
     add_error_handlers(app)
 

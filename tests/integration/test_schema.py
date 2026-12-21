@@ -68,7 +68,9 @@ def add_customer(connection: Connection, email: str = "a@example.com") -> tuple[
         insert(Order)
         .values(
             user_id=user_id, restaurant_id="R001", confirmation_id=f"c-{email}", status="PLACED",
-            total=686, address="1 MG Road", lat=12.9, lng=77.6,
+            total=686, address="1 MG Road",
+            prep_minutes=10,
+            travel_minutes=5, lat=12.9, lng=77.6,
         )
         .returning(Order.id)
     ).scalar_one()  # fmt: skip
@@ -193,7 +195,9 @@ Break = Callable[[Connection, UUID, UUID, UUID], object]
         ("uq_orders_confirmation_id", lambda c, user, _cart, _order: c.execute(
             insert(Order).values(
                 user_id=user, restaurant_id="R001", confirmation_id="c-a@example.com",
-                status="PLACED", total=1, address="x", lat=1, lng=1))),
+                status="PLACED", total=1, address="x",
+                    prep_minutes=1,
+                    travel_minutes=1, lat=1, lng=1))),
         ("uq_order_events_order_id_status", lambda c, _user, _cart, order: c.execute(
             insert(OrderEvent).values(order_id=order, status="PLACED"))),
         ("uq_users_email", lambda c, _user, _cart, _order: c.execute(
