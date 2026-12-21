@@ -125,10 +125,10 @@ erDiagram
 | `access_tokens` | `token_hash`, `user_id`, `kind`, `expires_at`, `revoked_at` | `kind` is `web`, `mcp` or `eval`; the raw token is never stored |
 | `restaurants` | `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `lat`, `lng`, `is_open`, `open_hours`, `description` | Dataset ids kept (`R001`); `description` is untrusted |
 | `dishes` | `id`, `restaurant_id`, `name`, `price`, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`, `prep_minutes`, `rating` | Dataset ids kept (`D0001`); `veg_type` is `veg`, `egg` or `nonveg`; spice runs 0 to 5 |
-| `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints` | One active cart per user, one restaurant per cart |
+| `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints`, `updated_at` | One cart row per user, one restaurant per cart. `version` rises on every change and is never reset, even when the cart is emptied |
 | `cart_items` | `cart_id`, `dish_id`, `quantity` | Unique on (`cart_id`, `dish_id`) |
-| `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at` | See section 8 |
-| `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `next_transition_at` | The unique key stops duplicate orders |
+| `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at`, `superseded_at` | See section 8 |
+| `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `address`, `lat`, `lng`, `next_transition_at` | The unique key stops duplicate orders. The address is a snapshot, so later profile changes don't affect the order |
 | `order_items` | `order_id`, `dish_id`, `name`, `unit_price`, `quantity` | Snapshot, so later menu changes don't alter history |
 | `order_events` | `order_id`, `status`, `at` | Append-only audit and tracking history |
 | `conversations`, `messages` | `user_id`, `role`, `content`, `tool_trace` | Also holds the pending confirmation id |
@@ -173,7 +173,9 @@ cart_eta       = max(prep_minutes over cart items) + travel_minutes
 
 The cart uses the maximum because a kitchen prepares dishes in parallel. The dataset gives no travel speed, so `SPEED_KMPH` defaults to 20. At that speed, sample intent 1 (spicy, veg, no peanut, under ₹300, within 30 minutes) has 6 matching dishes at spice level 3 or above.
 
-An eval profile contains only a city, so its location defaults to the centre of that city's restaurants.
+An eval profile contains only a city, so its location defaults to the centre of that city's restaurants. A profile location more than 25 km from that centre is rejected.
+
+In an eval profile, `budget` is optional. A budget of 0 or less returns HTTP 400; leaving the field out means no budget.
 
 ### Order lifecycle
 
@@ -204,7 +206,7 @@ Closed restaurants stay visible in search when requested, marked `is_open: false
 ### Transport and authentication
 
 - **Endpoint:** `/mcp`, Streamable HTTP, stateless. Each POST builds a server bound to the authenticated user. All state is in Postgres, so restarts don't break clients.
-- **Authentication:** `Authorization: Bearer <token>`. The server hashes the token, looks it up and checks expiry and revocation. A failure returns HTTP 401 with a `WWW-Authenticate` header.
+- **Authentication:** `Authorization: Bearer <token>`. The server hashes the token, looks it up and checks expiry and revocation. A failure returns HTTP 401 with a `WWW-Authenticate` header. If a REST request carries both a cookie and a bearer token, the bearer token decides, because it is explicit.
 - **Tokens:** 256 random bits, opaque, revocable and shown once.
 
 Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README will hold tested configuration for each.
@@ -229,7 +231,10 @@ Behaviours worth noting:
 
 - **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly.
 - **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet or a lower maximum total, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
-- **Different restaurant:** adding from a second restaurant returns `CART_RESTAURANT_MISMATCH` unless `replace_cart` is true.
+- **How long constraints last:** placing an order clears the stated price limit but keeps allergen and diet constraints for the rest of the conversation. Starting a new conversation in the web app clears them. The server cannot see where a conversation ends in other MCP clients, so there they lapse after 24 hours without a cart change. Profile rules always apply.
+- **Quantities:** adding a dish that is already in the cart increases its quantity, while `update_cart_item` sets an exact quantity. Each dish is limited to 50; going over returns `INVALID_QUANTITY`.
+- **Different restaurant:** adding from a second restaurant returns `CART_RESTAURANT_MISMATCH` unless `replace_cart` is true. The new dish is checked before the old cart is cleared. Replacing keeps allergen and diet constraints stated in chat, and clears the stated price limit.
+- **Ids:** restaurant and dish ids are converted to upper case before lookup, so `d0001` finds `D0001`.
 - **Annotations:** read-only tools set `readOnlyHint`; `place_order` and `cancel_order` set `destructiveHint`.
 
 ### Errors
@@ -254,7 +259,7 @@ Business failures return `isError: true` with a stable code, a plain message and
 
 ## 8. Confirmation flow
 
-A confirmation is a server-side record that one user was shown one exact cart at one exact price. It is random, single-use, bound to the user and expires after 10 minutes.
+A confirmation is a server-side record that one user was shown one exact cart at one exact price. It is random, single-use, bound to the user and expires after 10 minutes. Each new preview supersedes the user's earlier unused confirmations, so only the latest one can place an order.
 
 ```mermaid
 sequenceDiagram
@@ -287,8 +292,8 @@ sequenceDiagram
 `place_order` runs in a single transaction and checks, in order:
 
 1. The confirmation exists and belongs to this user.
-2. It has not been consumed or expired.
-3. The cart hash still matches. The hash covers dishes, quantities, unit prices, address and constraints.
+2. It has not been consumed, superseded or expired. A superseded id returns `CONFIRMATION_INVALID`.
+3. The cart hash still matches. The hash covers the cart `version`, dishes, quantities, unit prices, address and constraints. Including the version means an old id cannot match a cart that was emptied and rebuilt with the same items.
 4. The restaurant is open and every item passes the guardrails again.
 5. The total is within limits, or this is a stage 2 confirmation.
 
@@ -353,7 +358,9 @@ The runtime connects to `/mcp` using a short-lived token for the logged-in user.
 The model does not decide whether the user agreed:
 
 - `place_order` is **withheld from the model** by default.
-- It becomes available only when a preview is pending from the previous turn **and** the user clicked Confirm or sent a message that is entirely an affirmative, such as "yes", "confirm" or "haan".
+- It becomes available only when a preview is pending from the previous turn **and** the user clicked Confirm or sent a message that is entirely an approved affirmative.
+- The approved list is short and tested: "yes", "yeah", "yep", "ok", "okay", "confirm", "go ahead", "place the order", "haan" and 👍. Case, spaces, full stops and exclamation marks are ignored. Anything else, including "yes?", is not consent.
+- The preview must be in the last assistant message. A "yes" to a later clarifying question does not count.
 - The runtime supplies the stored confirmation id and ignores any id the model provides.
 - "Yes, but make it two" is not a plain yes. It is handled as an edit, which leads to a new preview.
 - Any cart change clears the pending confirmation. A stage 2 response ends the turn, so the second question always reaches the user.

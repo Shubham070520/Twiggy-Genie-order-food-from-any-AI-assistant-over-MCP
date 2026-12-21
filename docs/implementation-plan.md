@@ -5,7 +5,7 @@ This plan turns [ARCHITECTURE.md](ARCHITECTURE.md) into ordered work. "Arch 8" m
 ## How to use this plan
 
 - Work through the phases in order. Start the next one only when every **Done when** item passes.
-- Write the tests listed in a phase during that phase.
+- Write the tests listed in a phase during that phase, along with its cases in [edge-cases.md](edge-cases.md).
 - Commit at least once per phase, with all tests passing.
 - If the code has to differ from the architecture, update ARCHITECTURE.md in the same commit.
 
@@ -117,6 +117,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] Reject closed restaurants, other cities, unsafe dishes and invalid quantities.
 - [ ] Enforce one restaurant per cart, with `replace_cart`.
 - [ ] Save tightened constraints on the cart, and increase `version` on every change.
+- [ ] Let constraints stated in chat lapse after 24 hours without a cart change.
 
 **Tests**
 
@@ -137,11 +138,11 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Compute the cart hash from dishes, quantities, prices, address and constraints.
-- [ ] Implement preview: recheck everything, then save a random confirmation id with its expiry.
+- [ ] Compute the cart hash from the cart version, dishes, quantities, prices, address and constraints.
+- [ ] Implement preview: recheck everything, then save a random confirmation id with its expiry and supersede earlier unused ids.
 - [ ] Implement placement as one transaction with row locks and the five checks in Arch 8.
 - [ ] Return a stage 2 confirmation when the total exceeds ₹2,000, the budget or the cart maximum.
-- [ ] Copy item names and prices into the order, then empty the cart.
+- [ ] Copy item names, prices and the delivery address into the order, then empty the cart and clear its price limit. Keep allergy and diet constraints.
 - [ ] Implement tracking and cancellation with conditional status updates.
 - [ ] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart.
 - [ ] Emit an event for every status change, for later use by SSE.
@@ -152,6 +153,7 @@ You will need to create these accounts and enter the secrets yourself.
 - A cart, price or address change after the preview returns `CART_CHANGED`.
 - A restaurant that closes after the preview blocks the order.
 - Two simultaneous placements create one order.
+- An older unused id is rejected after a new preview, and after an identical cart is rebuilt.
 - A total of ₹2,000 needs one confirmation; ₹2,001 needs two.
 - A cancellation racing a status change has exactly one winner.
 
@@ -225,6 +227,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] Run the tool loop with a limit of 8 steps, saving messages, trace and token usage.
 - [ ] Build the confirmation gate: affirmative detection, withheld `place_order`, stored id, and clearing on cart changes.
 - [ ] Supply the current cart each turn to support edits and swaps.
+- [ ] When the user starts a new conversation, clear constraints stated in the old one. The app does this, not the model.
 - [ ] Stream `POST /api/chat` using the events in Arch 11. Accept bearer tokens too, so the eval script can use eval users.
 - [ ] Handle model timeouts and rate limits with a clear message and no lost state.
 
