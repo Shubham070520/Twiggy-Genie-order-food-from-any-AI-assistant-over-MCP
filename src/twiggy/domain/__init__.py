@@ -1,1 +1,1 @@
-"""Catalogue, cart, checkout, orders and guardrails. Filled in from Phase 2."""
+"""Catalogue, cart and guardrails. Checkout and orders arrive in Phase 3."""

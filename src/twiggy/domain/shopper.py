@@ -1,0 +1,62 @@
+"""The user's saved profile, combined with what they said in chat."""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import case, func, select, text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from twiggy.db.models import Cart, Profile
+from twiggy.domain.errors import DomainError, profile_required
+from twiggy.domain.eta import Point
+from twiggy.domain.guardrails import Constraints, StatedConstraints
+from twiggy.domain.types import City, Diet
+
+# Other MCP clients never tell us when a conversation ends, so stated constraints lapse.
+_LAPSE_AFTER = text("interval '24 hours'")
+
+
+@dataclass(frozen=True)
+class Shopper:
+    city: City
+    location: Point
+    diet: Diet
+    allergens: tuple[str, ...]
+    budget: int | None
+    stated: StatedConstraints
+
+    @property
+    def constraints(self) -> Constraints:
+        return self.constraints_with(self.stated)
+
+    def constraints_with(self, stated: StatedConstraints) -> Constraints:
+        return Constraints.combine(self.diet, self.allergens, self.budget, stated)
+
+
+async def load_shopper(connection: AsyncConnection, user_id: UUID) -> Shopper:
+    lapsed = Cart.updated_at <= func.clock_timestamp() - _LAPSE_AFTER
+    row = (
+        await connection.execute(
+            select(
+                Profile.city,
+                Profile.lat,
+                Profile.lng,
+                Profile.diet,
+                Profile.allergens,
+                Profile.default_budget,
+                case((lapsed, None), else_=Cart.constraints).label("stated"),
+            )
+            .outerjoin(Cart, Cart.user_id == Profile.user_id)
+            .where(Profile.user_id == user_id)
+        )
+    ).one_or_none()
+    if row is None:
+        raise DomainError(profile_required())
+    return Shopper(
+        city=row.city,
+        location=(row.lat, row.lng),
+        diet=row.diet,
+        allergens=tuple(row.allergens),
+        budget=row.default_budget,
+        stated=StatedConstraints.model_validate(row.stated or {}),
+    )

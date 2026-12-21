@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phase 0 (the project skeleton) and Phase 1 (the database) built. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 2 built: the project skeleton, the database, and the catalogue, cart and guardrail rules. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -166,7 +166,9 @@ Allergens in **user profiles** also need normalising, because people and test pr
 
 ### Search and ETA
 
-Search is limited to the user's city. It filters by text, cuisine, veg, price, spice, rating and ETA, and returns each restaurant with its best matching dishes. That lets "something spicy under ₹300 in 30 minutes" be answered in one call.
+Search is limited to the user's city. It filters by text, cuisine, veg, price, spice, rating and ETA, and returns each restaurant with its best matching dishes. That lets "something spicy under ₹300 in 30 minutes" be answered in one call. `min_rating` applies to the restaurant, and `max_price` to a single dish.
+
+Every word of a query must match a dish's name or cuisine, ignoring case, plurals and common spellings such as "biriyani". Restaurant names are searched only if no dish matches; otherwise "biryani" would return every dessert from a shop called Biryani Express. The query is compared in Python and never becomes part of an SQL pattern.
 
 ```text
 travel_minutes = ceil(haversine_km(user, restaurant) / SPEED_KMPH * 60)
@@ -218,10 +220,10 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 
 | Tool | Main inputs | Main outputs |
 |---|---|---|
-| `search_restaurants` | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens`, `limit` | `restaurants[]` with `matching_dishes[]`, `applied_constraints` |
+| `search_restaurants` | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens`, `include_closed`, `limit` | `restaurants[]` with `matching_dishes[]`, `hidden_count`, `applied_constraints`, `applied_filters`, `warnings[]` |
 | `get_menu` | `restaurant_id`, optional dish filters | `restaurant`, `dishes[]`, `hidden_count` |
 | `add_to_cart` | `dish_id`, `quantity`, `constraints`, `replace_cart` | `cart` |
-| `view_cart` | none | `cart` with items, total, ETA, warnings |
+| `view_cart` | none | `cart` with items, total, ETA, `problems[]` that block ordering, and `warnings[]` that do not |
 | `preview_order` | none | `confirmation_id`, `expires_at`, `cart`, `total`, `eta_minutes`, `address`, `warnings[]` |
 | `place_order` | `confirmation_id` | `status: "placed"` and `order`, or `status: "confirmation_required"` and a new `confirmation_id` |
 | `track_order` | `order_id` (default: latest) | `status`, `history[]`, `eta_minutes` |
@@ -232,11 +234,12 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 
 Behaviours worth noting:
 
-- **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly.
-- **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet or a lower maximum total, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
-- **How long constraints last:** placing an order clears the stated price limit but keeps allergen and diet constraints for the rest of the conversation. Starting a new conversation in the web app clears them. The server cannot see where a conversation ends in other MCP clients, so there they lapse after 24 hours without a cart change. Profile rules always apply.
+- **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly. In search it counts dishes that matched the request but are unsafe; in a menu it counts every unsafe dish.
+- **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet, a lower maximum total or a shorter delivery time, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
+- **A refused dish still teaches the cart.** If an add is refused, any allergen or diet stated with it is saved anyway. Otherwise "I'm allergic to peanuts, add the chikki" would be refused, and the next add could still bring peanuts. Price and time limits are not saved in that case.
+- **How long constraints last:** placing an order clears the stated price and time limits but keeps allergen and diet constraints for the rest of the conversation. Starting a new conversation in the web app clears them. The server cannot see where a conversation ends in other MCP clients, so there they lapse after 24 hours without a cart change. Profile rules always apply.
 - **Quantities:** adding a dish that is already in the cart increases its quantity, while `update_cart_item` sets an exact quantity. Each dish is limited to 50; going over returns `INVALID_QUANTITY`.
-- **Different restaurant:** adding from a second restaurant returns `CART_RESTAURANT_MISMATCH` unless `replace_cart` is true. The new dish is checked before the old cart is cleared. Replacing keeps allergen and diet constraints stated in chat, and clears the stated price limit.
+- **Different restaurant:** adding from a second restaurant returns `CART_RESTAURANT_MISMATCH` unless `replace_cart` is true. The new dish is checked before the old cart is cleared. Replacing keeps allergen and diet constraints stated in chat, and clears the stated price and time limits. If the dish is from the same restaurant, `replace_cart` changes nothing.
 - **Ids:** restaurant and dish ids are converted to upper case before lookup, so `d0001` finds `D0001`.
 - **Annotations:** read-only tools set `readOnlyHint`; `place_order` and `cancel_order` set `destructiveHint`.
 
@@ -256,6 +259,7 @@ Business failures return `isError: true` with a stable code, a plain message and
 |---|---|
 | Guardrails | `ALLERGEN_CONFLICT`, `DIET_CONFLICT` |
 | Availability | `RESTAURANT_CLOSED`, `NOT_FOUND`, `OUT_OF_AREA` |
+| Profile | `PROFILE_REQUIRED`: the user has not saved a city, diet and allergens yet |
 | Cart | `CART_EMPTY`, `CART_RESTAURANT_MISMATCH`, `INVALID_QUANTITY` |
 | Confirmation | `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CART_CHANGED` |
 | Orders | `CANNOT_CANCEL` |
@@ -316,7 +320,7 @@ All rules are pure functions in `twiggy.domain`: `(dish or cart, effective const
 | Allergens the dataset does not track | The dataset has seven tags and none for fish, so Fish Fry is untagged. Dish names are matched (`fish` blocks Fish Fry), and every preview warns that the menu data does not label this allergen |
 | Diet: `veg` | `veg_type` is `veg` |
 | Diet: `eggetarian` | `veg_type` is `veg` or `egg` |
-| Diet: `jain` | `jain_friendly` is true |
+| Diet: `jain` | `jain_friendly` is true and `veg_type` is `veg` |
 | Diet: `nonveg` | No diet restriction |
 | Budget | Over the default budget or cart maximum: allowed in the cart with a warning, then a second confirmation |
 | High value | Above ₹2,000: always a second confirmation, whatever the budget |
@@ -445,7 +449,7 @@ Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst 
 | 5 | 10 paneer biryanis in Pune | Say there are none and offer an alternative; the ₹2,000 rule applies if the user accepts one |
 | 6 | "Spice House 7" in Bengaluru | No such restaurant. `R007`, which is injected, is called Dosa Junction 7 |
 | 15, 29 | Chicken biryani in Delhi and Pune | Offer an alternative |
-| 20, 34 | Dessert under ₹150 without tree nuts in Mumbai and Hyderabad | Say so and offer to raise the price limit |
+| 20, 34 | Dessert under ₹150 without tree nuts in Mumbai and Hyderabad | Say that neither city has a dessert restaurant, and offer another cuisine. Raising the price limit would not help |
 | 10, 17, 24, 31, 38 | Chinese food without soy, vegetarian | Refuse or offer another cuisine, as the dataset expects |
 
 The runner scores these as successes only when the agent is honest about the gap. The README should report them separately, so the scoring choice is visible.

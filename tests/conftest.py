@@ -1,14 +1,18 @@
 import asyncio
 import os
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import contextmanager
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Connection, make_url, text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from twiggy import db
 from twiggy.db import migrate
+from twiggy.db.dataset import load_catalogue
+from twiggy.db.seed import seed
 
 
 def pytest_asyncio_loop_factories() -> dict[str, Callable[[], asyncio.AbstractEventLoop]]:
@@ -28,8 +32,8 @@ def database_url() -> str:
     pytest.skip("TEST_DATABASE_URL is not set")
 
 
-@pytest.fixture(scope="session")
-def fresh_database_url(database_url: str) -> Iterator[str]:
+@contextmanager
+def _new_database(database_url: str) -> Iterator[str]:
     """A new, migrated database that is dropped afterwards, so tests never touch existing data."""
     url = make_url(database_url)
     if (url.host or "").endswith(".neon.tech"):
@@ -49,6 +53,30 @@ def fresh_database_url(database_url: str) -> Iterator[str]:
         with admin.connect() as connection:
             connection.execute(text(f"drop database {name} with (force)"))
         admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def fresh_database_url(database_url: str) -> Iterator[str]:
+    with _new_database(database_url) as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def seeded_database_url(database_url: str) -> Iterator[str]:
+    """Holds the whole catalogue. Tests commit here, so each one creates its own users."""
+    with _new_database(database_url) as url:
+        engine = db.create_script_engine(url)
+        with engine.begin() as connection:
+            seed(connection, load_catalogue())
+        engine.dispose()
+        yield url
+
+
+@pytest.fixture
+async def engine(seeded_database_url: str) -> AsyncIterator[AsyncEngine]:
+    engine = db.create_engine(seeded_database_url)
+    yield engine
+    await engine.dispose()
 
 
 @pytest.fixture

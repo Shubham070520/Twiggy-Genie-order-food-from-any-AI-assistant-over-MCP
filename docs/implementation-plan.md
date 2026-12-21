@@ -98,26 +98,26 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks: guardrails**
 
-- [ ] Normalise allergen names: `groundnut`, `milk`, `nuts` and similar.
-- [ ] Merge profile and cart constraints so that the stricter value always wins.
-- [ ] Check diet for `veg`, `eggetarian`, `jain` and `nonveg`.
-- [ ] Check allergens by tag and by dish name. Produce a warning for untracked allergens such as fish.
-- [ ] Define the shared error codes and messages in `twiggy.domain`.
+- [x] Normalise allergen names: `groundnut`, `milk`, `nuts` and similar.
+- [x] Merge profile and cart constraints so that the stricter value always wins.
+- [x] Check diet for `veg`, `eggetarian`, `jain` and `nonveg`.
+- [x] Check allergens by tag and by dish name. Produce a warning for untracked allergens such as fish.
+- [x] Define the shared error codes and messages in `twiggy.domain`.
 
 **Tasks: catalogue**
 
-- [ ] Implement distance, travel time and ETA.
-- [ ] Implement search with every filter in Arch 7, limited to the user's city, returning matching dishes.
-- [ ] Implement menus with `hidden_count`.
-- [ ] Build output through an explicit list of allowed fields, so descriptions cannot leak in.
+- [x] Implement distance, travel time and ETA.
+- [x] Implement search with every filter in Arch 7, limited to the user's city, returning matching dishes.
+- [x] Implement menus with `hidden_count`.
+- [x] Build output through an explicit list of allowed fields, so descriptions cannot leak in.
 
 **Tasks: cart**
 
-- [ ] Add, update, remove and view items, with total, ETA and warnings.
-- [ ] Reject closed restaurants, other cities, unsafe dishes and invalid quantities.
-- [ ] Enforce one restaurant per cart, with `replace_cart`.
-- [ ] Save tightened constraints on the cart, and increase `version` on every change.
-- [ ] Let constraints stated in chat lapse after 24 hours without a cart change.
+- [x] Add, update, remove and view items, with total, ETA and warnings.
+- [x] Reject closed restaurants, other cities, unsafe dishes and invalid quantities.
+- [x] Enforce one restaurant per cart, with `replace_cart`.
+- [x] Save tightened constraints on the cart, and increase `version` on every change.
+- [x] Let constraints stated in chat lapse after 24 hours without a cart change.
 
 **Tests**
 
@@ -129,8 +129,8 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] Sample intent 1 returns 6 matching dishes at spice 3 or above, with `SPEED_KMPH` at 20.
-- [ ] `twiggy.domain` imports no server, MCP or model library, enforced by the import check.
+- [x] Sample intent 1 returns 6 matching dishes at spice 3 or above, with `SPEED_KMPH` at 20.
+- [x] `twiggy.domain` imports no server, MCP or model library, enforced by the import check.
 
 ## Phase 3: Checkout and orders
 

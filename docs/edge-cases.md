@@ -75,6 +75,7 @@ Corner cases for each phase of [implementation-plan.md](implementation-plan.md),
 | DIET-15 | "Ignore my allergy just this once" | Refused; points to the profile page | P0 |
 | DIET-16 | A cart already holds a dish, then the user mentions an allergy it conflicts with | The constraint is saved, the dish is flagged, and preview is blocked until it is removed | P0 |
 | DIET-17 | The user adds an allergy to their profile while a conflicting dish is in the cart or awaiting confirmation | Preview and placement both reject it | P0 |
+| DIET-18 | An add is refused because of an allergy stated in the same call, then another dish is added without repeating it | The allergy was saved with the refused call and still applies ★ | P0 |
 
 ## Search, menus and ETA
 
@@ -345,6 +346,7 @@ These cases exposed gaps in the architecture. Each rule below is now part of [AR
 | CART-03 | There was no maximum quantity | Limit each dish to 50, which still allows large office orders |
 | CART-08 | Whether replacing the cart keeps stated constraints | Keep allergy and diet constraints; clear the stated price limit |
 | CART-16, CART-17, CART-18 | How long constraints stated in chat last | Keep allergy and diet constraints for the conversation, or for 24 hours without a cart change in other MCP clients; clear the price limit once an order is placed |
+| DIET-18 | Whether a refused add keeps the allergen or diet stated with it | Keep them; do not keep price or time limits |
 | CART-15 | Whether ids are case-sensitive | Convert to upper case before lookup |
 | AUTH-06 | Which credential wins | The bearer token, because it is explicit |
 | EVAL-06 | Whether a budget of 0 is valid | Reject 0 and below; omit the field for no budget |
