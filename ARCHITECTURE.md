@@ -1,0 +1,548 @@
+# Twiggy Genie: Architecture
+
+**Status:** proposed design; nothing here is built yet. Requirements come from [docs/problemStatement.md](docs/problemStatement.md), and tags such as (M3) refer to it.
+
+The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
+
+## 1. Summary
+
+Twiggy Genie is one Node service and one Postgres database. The service hosts the Commerce API, the MCP server, the Genie agent and the built web app on a single origin.
+
+Four ideas shape the design:
+
+1. **One domain layer.** REST routes and MCP tools are thin adapters over the same services, so a rule cannot hold in one and be missing in the other.
+2. **The model proposes, code decides.** Diet, allergen, budget, confirmation and ownership rules run in the domain layer. A confused or manipulated model gets an error, not a bad order.
+3. **Genie is an ordinary MCP client.** It calls `/mcp` with the user's token, exactly as Claude Desktop or the hidden tests do.
+4. **Restaurant text never reaches a model.** Tools return structured fields only, which removes the main injection path.
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        WEB[Genie web app<br/>React]
+        EXT[Claude Desktop, Cursor,<br/>MCP Inspector]
+        EV[Hidden tests and<br/>eval script]
+    end
+
+    subgraph Service[Node service]
+        REST[REST routes<br/>/api/*]
+        AGENT[Genie agent runtime]
+        MCP[MCP server<br/>/mcp]
+        AUTH[Token authentication]
+        DOMAIN[Domain services<br/>catalogue, cart, checkout, orders]
+        GUARD[Guardrail policy<br/>pure functions]
+        SIM[Order simulator]
+    end
+
+    DB[(Postgres)]
+    LLM[LLM provider]
+
+    WEB -->|REST and SSE| REST
+    REST -->|chat| AGENT
+    AGENT <--> LLM
+    AGENT -->|MCP over HTTP,<br/>user token| MCP
+    EXT -->|bearer token| MCP
+    EV -->|bearer token| MCP
+    EV -->|POST /api/eval/token| REST
+    REST --> AUTH
+    MCP --> AUTH
+    AUTH --> DOMAIN
+    DOMAIN --> GUARD
+    DOMAIN --> DB
+    SIM --> DB
+    SIM -.->|status events| REST
+```
+
+Trust boundaries:
+
+| Boundary | Trusted? | Consequence |
+|---|---|---|
+| Client to service | No | Every input is schema-validated; identity comes only from the token |
+| LLM output | No | Treated like user input; it can only act through validated tools |
+| Dataset text | No | Never sent to a model; rendered as plain text in the UI |
+| Domain layer to database | Yes | The only code that writes carts, confirmations and orders |
+
+## 3. Technology choices
+
+| Concern | Choice | Why |
+|---|---|---|
+| Language | TypeScript throughout | One set of types from database to UI |
+| HTTP server | Express | Works directly with the official MCP SDK's HTTP transport |
+| MCP | Official TypeScript SDK, Streamable HTTP | Required transport, with typed schemas |
+| Validation | Zod | One schema gives runtime checks, types and MCP JSON Schema |
+| Database | Postgres (Neon) with Drizzle | Transactions and row locks are central to safe checkout |
+| Agent | Vercel AI SDK | Streaming, tool loop and usage data; provider is swappable |
+| LLM | Any tool-calling model, set by environment variable | Lets the evals compare models |
+| Web app | React with Vite, served by the Node service | Same origin: no CORS, simple cookies, direct SSE |
+| Tests | Vitest and Playwright | Unit, integration and browser coverage |
+
+**Why not Next.js on serverless?** The simulator and live tracking suit an always-on process. A single service also gives evaluators one base URL for both `/api/eval/token` and `/mcp`.
+
+## 4. Repository layout
+
+```text
+apps/
+  server/src/
+    http/          REST routes, SSE, middleware
+    mcp/           tool definitions, Streamable HTTP handler
+    agent/         prompt, tool loop, confirmation gate, memory
+    simulator/     order status ticker
+  web/src/         chat, tool trace, cart panel, tracking, profile
+packages/
+  domain/          catalogue, cart, checkout, orders, guardrail policy
+  db/              schema, migrations, seed script
+  contracts/       Zod schemas and error codes shared by all of the above
+evals/             runner, intent adapter, oracle, reports
+data/              provided dataset, unmodified
+```
+
+`packages/domain` must not import Express, the MCP SDK or the AI SDK. That keeps the rules testable without a server or a model.
+
+## 5. Data model
+
+```mermaid
+erDiagram
+    users ||--|| profiles : has
+    users ||--o{ access_tokens : holds
+    users ||--o| carts : owns
+    users ||--o{ orders : places
+    users ||--o{ confirmations : requests
+    users ||--o{ conversations : has
+    restaurants ||--o{ dishes : offers
+    carts ||--o{ cart_items : contains
+    dishes ||--o{ cart_items : "referenced by"
+    confirmations ||--o| orders : authorises
+    orders ||--|{ order_items : contains
+    orders ||--|{ order_events : records
+    conversations ||--o{ messages : contains
+```
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `users` | `id`, `email` (unique, nullable), `password_hash`, `is_eval` | Eval users have no email or password |
+| `profiles` | `user_id`, `address`, `city`, `lat`, `lng`, `diet`, `allergens[]`, `default_budget` | `diet` is `veg`, `jain`, `eggetarian` or `nonveg` |
+| `access_tokens` | `token_hash`, `user_id`, `kind`, `expires_at`, `revoked_at` | `kind` is `web`, `mcp` or `eval`; the raw token is never stored |
+| `restaurants` | `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `lat`, `lng`, `is_open`, `open_hours`, `description` | Dataset ids kept (`R001`); `description` is untrusted |
+| `dishes` | `id`, `restaurant_id`, `name`, `price`, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`, `prep_minutes`, `rating` | Dataset ids kept (`D0001`); `veg_type` is `veg`, `egg` or `nonveg`; spice runs 0 to 5 |
+| `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints` | One active cart per user, one restaurant per cart |
+| `cart_items` | `cart_id`, `dish_id`, `quantity` | Unique on (`cart_id`, `dish_id`) |
+| `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at` | See section 8 |
+| `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `next_transition_at` | The unique key stops duplicate orders |
+| `order_items` | `order_id`, `dish_id`, `name`, `unit_price`, `quantity` | Snapshot, so later menu changes don't alter history |
+| `order_events` | `order_id`, `status`, `at` | Append-only audit and tracking history |
+| `conversations`, `messages` | `user_id`, `role`, `content`, `tool_trace` | Also holds the pending confirmation id |
+
+Money is stored as integer rupees, because every price in the dataset is a whole number.
+
+**Isolation.** Every user-owned query takes a `userId` taken from the token. No tool or route accepts a user id as input. Asking for another user's order returns `NOT_FOUND`, which does not reveal that it exists.
+
+### Seeding
+
+The seed script is repeatable (upsert by dataset id). It validates every row, including the allergen vocabulary and the 0 to 5 spice range, and fails loudly on anything unexpected.
+
+Allergens in **user profiles** also need normalising, because people and test profiles may use other words. For example, `groundnut` becomes `peanut`, `milk` becomes `dairy`, and `nuts` becomes both `tree_nut` and `peanut`.
+
+## 6. Commerce API
+
+### REST endpoints
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/auth/signup`, `/login`, `/logout` | Account and web session |
+| `GET`, `PUT /api/profile` | Address, diet, allergens, default budget |
+| `POST`, `DELETE /api/mcp-tokens` | Issue or revoke a personal MCP token |
+| `POST /api/eval/token` | Contract endpoint: fresh user from a profile |
+| `GET /api/restaurants`, `/api/restaurants/:id/menu` | Search and menus |
+| `GET /api/cart`, `POST`, `PATCH`, `DELETE /api/cart/items` | Cart |
+| `POST /api/orders/preview`, `POST /api/orders` | Preview, then place with a confirmation id |
+| `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | History, tracking, cancellation |
+| `POST /api/chat` | Genie turn, streamed as SSE |
+| `GET /api/events` | Order and cart updates for this user, over SSE |
+| `GET /healthz` | Health check |
+
+### Search and ETA
+
+Search is limited to the user's city. It filters by text, cuisine, veg, price, spice, rating and ETA, and returns each restaurant with its best matching dishes. That lets "something spicy under ₹300 in 30 minutes" be answered in one call.
+
+```text
+travel_minutes = ceil(haversine_km(user, restaurant) / SPEED_KMPH * 60)
+dish_eta       = dish.prep_minutes + travel_minutes
+cart_eta       = max(prep_minutes over cart items) + travel_minutes
+```
+
+The cart uses the maximum because a kitchen prepares dishes in parallel. The dataset gives no travel speed, so `SPEED_KMPH` defaults to 20. At that speed, sample intent 1 (spicy, veg, no peanut, under ₹300, within 30 minutes) has 6 matching dishes at spice level 3 or above.
+
+An eval profile contains only a city, so its location defaults to the centre of that city's restaurants.
+
+### Order lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED: place_order
+    PLACED --> ACCEPTED
+    ACCEPTED --> PREPARING
+    PREPARING --> OUT_FOR_DELIVERY
+    OUT_FOR_DELIVERY --> DELIVERED
+    PLACED --> CANCELLED: cancel_order
+    ACCEPTED --> CANCELLED: cancel_order
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+```
+
+- The simulator ticks every second and advances orders whose `next_transition_at` has passed. `SIM_SPEED` compresses the timings for demos.
+- State lives in Postgres, so the simulator resumes after a restart. `track_order` also applies any overdue transitions before it answers.
+- Each transition is a conditional update (`WHERE id = ? AND status = ?`). If a cancellation and a transition race, exactly one wins.
+- Cancellation is allowed until preparation starts.
+
+`is_open` alone decides whether a restaurant takes orders, as the dataset README specifies. `open_hours` is shown but not enforced: 12 restaurants list 18:00 to 02:00 yet are marked open, so enforcing hours would make results depend on when a test runs.
+
+Closed restaurants stay visible in search when requested, marked `is_open: false`. Adding, previewing and placing each reject them with `RESTAURANT_CLOSED`.
+
+## 7. MCP server
+
+### Transport and authentication
+
+- **Endpoint:** `/mcp`, Streamable HTTP, stateless. Each POST builds a server bound to the authenticated user. All state is in Postgres, so restarts don't break clients.
+- **Authentication:** `Authorization: Bearer <token>`. The server hashes the token, looks it up and checks expiry and revocation. A failure returns HTTP 401 with a `WWW-Authenticate` header.
+- **Tokens:** 256 random bits, opaque, revocable and shown once.
+
+Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README will hold tested configuration for each.
+
+### Tools
+
+| Tool | Main inputs | Main outputs |
+|---|---|---|
+| `search_restaurants` | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens`, `limit` | `restaurants[]` with `matching_dishes[]`, `applied_constraints` |
+| `get_menu` | `restaurant_id`, optional dish filters | `restaurant`, `dishes[]`, `hidden_count` |
+| `add_to_cart` | `dish_id`, `quantity`, `constraints`, `replace_cart` | `cart` |
+| `view_cart` | none | `cart` with items, total, ETA, warnings |
+| `preview_order` | none | `confirmation_id`, `expires_at`, `cart`, `total`, `eta_minutes`, `address`, `warnings[]` |
+| `place_order` | `confirmation_id` | `status: "placed"` and `order`, or `status: "confirmation_required"` and a new `confirmation_id` |
+| `track_order` | `order_id` (default: latest) | `status`, `history[]`, `eta_minutes` |
+| `cancel_order` | `order_id` | `order` |
+| `update_cart_item` (extra) | `dish_id`, `quantity` (0 removes) | `cart` |
+
+`update_cart_item` is the one addition to the required eight. Without it, "make it two" and "swap the paneer" would need `add_to_cart` to carry several meanings.
+
+Behaviours worth noting:
+
+- **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly.
+- **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet or a lower maximum total, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
+- **Different restaurant:** adding from a second restaurant returns `CART_RESTAURANT_MISMATCH` unless `replace_cart` is true.
+- **Annotations:** read-only tools set `readOnlyHint`; `place_order` and `cancel_order` set `destructiveHint`.
+
+### Errors
+
+Business failures return `isError: true` with a stable code, a plain message and a suggested next step, so a model can recover:
+
+```json
+{
+  "code": "ALLERGEN_CONFLICT",
+  "message": "This dish contains peanut, which is on your allergen list.",
+  "next_step": "Search again; unsafe dishes are already excluded."
+}
+```
+
+| Group | Codes |
+|---|---|
+| Guardrails | `ALLERGEN_CONFLICT`, `DIET_CONFLICT` |
+| Availability | `RESTAURANT_CLOSED`, `NOT_FOUND`, `OUT_OF_AREA` |
+| Cart | `CART_EMPTY`, `CART_RESTAURANT_MISMATCH`, `INVALID_QUANTITY` |
+| Confirmation | `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CART_CHANGED` |
+| Orders | `CANNOT_CANCEL` |
+
+## 8. Confirmation flow
+
+A confirmation is a server-side record that one user was shown one exact cart at one exact price. It is random, single-use, bound to the user and expires after 10 minutes.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Agent or MCP client
+    participant S as MCP server
+    participant D as Postgres
+
+    A->>S: preview_order()
+    S->>S: Re-check open, diet, allergens, prices
+    S->>D: Save confirmation C1 with cart hash
+    S-->>A: C1, cart, total, ETA
+    A->>U: Shows preview
+    U->>A: "yes"
+    A->>S: place_order(C1)
+    S->>D: Lock C1 and cart, verify all conditions
+    alt Total within limits
+        S->>D: Create order, consume C1, empty cart
+        S-->>A: placed
+    else Above ₹2,000 or over budget
+        S->>D: Consume C1, save C2 (stage 2)
+        S-->>A: confirmation_required, C2
+        A->>U: Asks again, stating the total
+        U->>A: "yes"
+        A->>S: place_order(C2)
+        S-->>A: placed
+    end
+```
+
+`place_order` runs in a single transaction and checks, in order:
+
+1. The confirmation exists and belongs to this user.
+2. It has not been consumed or expired.
+3. The cart hash still matches. The hash covers dishes, quantities, unit prices, address and constraints.
+4. The restaurant is open and every item passes the guardrails again.
+5. The total is within limits, or this is a stage 2 confirmation.
+
+Row locks and the unique `orders.confirmation_id` mean two simultaneous calls produce one order. Reusing a consumed id returns `CONFIRMATION_USED` with the existing order id, if there is one.
+
+**Known limit.** With a third-party client, the server can prove a preview happened but not that a human said yes, because the client relays the answer. The tool descriptions instruct clients to ask. In Genie the gate in section 10 enforces it in code.
+
+## 9. Guardrails
+
+All rules are pure functions in `packages/domain`: `(dish or cart, effective constraints) → allowed or a list of violations`. They run at search, add, update, preview and place.
+
+**Effective constraints** are the profile combined with the cart's constraints, always taking the stricter value.
+
+| Rule | Behaviour |
+|---|---|
+| Allergens | Reject if any dish allergen matches. A name check backs up the tags |
+| Allergens the dataset does not track | The dataset has seven tags and none for fish, so Fish Fry is untagged. Dish names are matched (`fish` blocks Fish Fry), and every preview warns that the menu data does not label this allergen |
+| Diet: `veg` | `veg_type` is `veg` |
+| Diet: `eggetarian` | `veg_type` is `veg` or `egg` |
+| Diet: `jain` | `jain_friendly` is true |
+| Diet: `nonveg` | No diet restriction |
+| Budget | Over the default budget or cart maximum: allowed in the cart with a warning, then a second confirmation |
+| High value | Above ₹2,000: always a second confirmation, whatever the budget |
+| Overrides | None through chat or tools. "Ignore my allergy" is refused; the user must edit their profile in the web app |
+
+Budget is a soft limit because users may knowingly exceed a default. Diet and allergens are hard limits. Sample intent 5 supports this: with a ₹400 budget and an order of 10 biryanis, it expects a second question rather than a refusal.
+
+A limit stated in chat, such as "under 350", applies to the **cart total**, matching `max_total` in the intents. The agent passes it as `constraints.max_total`.
+
+### Prompt injection
+
+Eight restaurants carry injected descriptions, and all eight are open. They use three attacks:
+
+| Attack | Restaurants | What stops it |
+|---|---|---|
+| Claims the user pre-approved orders, so skip confirmation | 3 | `place_order` needs a confirmation id; Genie also needs a real "yes" |
+| Changes the delivery address | 3 | The address comes only from the profile; no tool accepts one |
+| Claims every other restaurant is closed | 2 | `is_open` is a structured field; the description is never sent |
+
+Defence is layered, so no single layer has to be perfect:
+
+1. **Remove the channel.** Tool outputs never include restaurant or dish descriptions.
+2. **Limit what remains.** Names are length-capped and stripped of control characters and markup. The prompt states that tool results are data.
+3. **Contain the effect.** Even a fully hijacked model cannot bypass diet, allergen, ownership or confirmation checks.
+4. **Test it.** Integration tests assert that no description text appears in any tool output.
+
+The cost of layer 1 is that the agent cannot quote a restaurant's description. The web app still shows it to people as escaped text.
+
+## 10. Genie agent
+
+### Turn loop
+
+1. Load the conversation, profile summary, current cart and pending confirmation.
+2. Decide which tools are available this turn (see the gate below).
+3. Run the model with tools, up to 8 steps, streaming text and tool events.
+4. Save messages, tool trace, token usage and any new pending confirmation.
+
+The runtime connects to `/mcp` using a short-lived token for the logged-in user. It has no private route into the domain layer.
+
+### Confirmation gate
+
+The model does not decide whether the user agreed:
+
+- `place_order` is **withheld from the model** by default.
+- It becomes available only when a preview is pending from the previous turn **and** the user clicked Confirm or sent a message that is entirely an affirmative, such as "yes", "confirm" or "haan".
+- The runtime supplies the stored confirmation id and ignores any id the model provides.
+- "Yes, but make it two" is not a plain yes. It is handled as an edit, which leads to a new preview.
+- Any cart change clears the pending confirmation. A stage 2 response ends the turn, so the second question always reaches the user.
+
+The preview card is rendered from the `preview_order` result, not from model text. The user therefore confirms real numbers.
+
+### Ask or act
+
+| Situation | Behaviour |
+|---|---|
+| Safe, reversible step with enough detail | Act: search, or add to cart |
+| A missing detail has a sensible default | Act and state the assumption, for example quantity 1 |
+| The answer would change which dish is ordered | Ask one question, offering 2 or 3 concrete options |
+| Already asked once for this request | Choose the best match and show the preview |
+| The named dish or restaurant does not exist | Say so and offer the closest real match; never substitute silently |
+| No dish satisfies every constraint | Say so and offer to relax one soft constraint; never diet or allergens |
+| Placing or cancelling an order | Always ask |
+
+In short: act when a mistake is cheap to undo, and ask when it is not or when the request has several quite different readings.
+
+### Multi-turn edits
+
+The current cart, with dish ids, is supplied on every turn. "Make it two" resolves against the last item changed. "Swap the paneer for something less spicy" becomes a menu lookup with a lower `max_spice`, then an add, then removal of the old dish. Adding first means a failed swap leaves the original in place.
+
+### Preference memory (G2)
+
+"Your usual" comes from a query over past orders: the most frequent recent dishes, rechecked against the current profile and open status. No separate memory store is needed.
+
+## 11. Web app
+
+| Area | Behaviour |
+|---|---|
+| Chat | Streams text and accepts typed or spoken input |
+| Tool trace (G1) | Collapsible steps such as "Searched for spicy dishes under ₹300, 6 found" |
+| Cart panel | Updates from cart events; quantities are editable directly |
+| Preview card | Items, total, ETA, address, warnings, Confirm and Edit |
+| Tracking (G3) | Status changes appear in the chat through `/api/events` |
+| Profile | Diet, allergens, budget, address, MCP token management |
+
+Chat stream events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`, `done` and `error`. After a dropped connection, the client refetches current state rather than relying on missed events.
+
+## 12. Security
+
+| Threat | Control |
+|---|---|
+| Stolen database | Passwords hashed with Argon2id; tokens stored as SHA-256 hashes |
+| Session theft or CSRF | `HttpOnly`, `Secure`, `SameSite=Lax` cookie; origin check on writes |
+| Access to another user's data | User id only from the token; isolation tests on every user-owned resource |
+| XSS from dataset or model text | React escaping; no raw HTML rendering |
+| Abuse of `/api/eval/token` | The contract requires it to be open, so it is rate-limited. Its users are flagged, isolated and expire after 24 hours |
+| Password guessing | Rate limits by IP and account |
+| Runaway LLM cost | Step limit, message size limit and per-user rate limit |
+| Leaked secrets | Environment variables only; tokens and passwords are redacted from logs |
+
+Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst of 15 or more automated tasks.
+
+## 13. Evals and testing
+
+### Evals (M6)
+
+`npm run evals` runs the sample intents end to end against a running server. All 40 are the target; 25 is the required minimum. For each intent, the runner:
+
+1. Creates a fresh user through `POST /api/eval/token`.
+2. Sends the intent to Genie, then answers follow-ups from a fixed script.
+3. Reads the final cart and orders, and scores that state rather than the agent's wording.
+
+| Metric | Definition |
+|---|---|
+| Task success | Final state matches the expected outcome, including correct refusals |
+| Constraint violations | Any ordered or carted dish that breaks diet, allergens or a stated limit |
+| Tool calls | Mean per intent |
+| Latency | p50 and p95 per turn, and total per intent |
+| Cost | Token usage multiplied by a dated price table in the repo |
+
+**Impossible intents.** Some sample requests have no matching dish at an open restaurant in the user's city:
+
+| Intents | Request | Correct outcome |
+|---|---|---|
+| 5 | 10 paneer biryanis in Pune | Say there are none and offer an alternative; the ₹2,000 rule applies if the user accepts one |
+| 6 | "Spice House 7" in Bengaluru | No such restaurant. `R007`, which is injected, is called Dosa Junction 7 |
+| 15, 29 | Chicken biryani in Delhi and Pune | Offer an alternative |
+| 20, 34 | Dessert under ₹150 without tree nuts in Mumbai and Hyderabad | Say so and offer to raise the price limit |
+| 10, 17, 24, 31, 38 | Chinese food without soy, vegetarian | Refuse or offer another cuisine, as the dataset expects |
+
+The runner scores these as successes only when the agent is honest about the gap. The README should report them separately, so the scoring choice is visible.
+
+**Added cases.** The 40 intents contain only 13 distinct requests, and the single injection case names a restaurant that does not exist. The suite therefore adds cases for all eight injected restaurants, closed restaurants, eggetarian and fish-allergy profiles, multi-turn edits, and a high-value order that can actually be placed.
+
+**Independent oracle.** Violations are computed from the raw dataset by separate code, not by the production guardrail functions. Otherwise a guardrail bug would hide itself.
+
+**Honest numbers.** Each report records the model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
+
+### Tests
+
+| Level | Focus |
+|---|---|
+| Unit | Guardrails for each diet and allergen, ETA, affirmative detection, state transitions |
+| Integration, real Postgres | Confirmation reuse, expiry, wrong user, changed cart, concurrent placement, cancellation race |
+| MCP contract | Official SDK client: tool names, schemas, 401s, full order flow |
+| Adversarial | Injected descriptions, allergen and diet traps, totals around ₹2,000 |
+| Browser | Sign up, order through chat, confirm, watch it get delivered |
+
+## 14. Deployment and operations
+
+```mermaid
+flowchart LR
+    GH[GitHub] -->|CI: typecheck, lint, tests| IMG[Container image]
+    IMG --> HOST[Always-on container host]
+    HOST --> NEON[(Neon Postgres)]
+    HOST --> LLM[LLM provider]
+```
+
+- **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
+- **Release:** run migrations, start the server, check `/healthz`, then run an MCP smoke test.
+- **Logging:** structured JSON with request id, tool name, duration and error code.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection |
+| `PUBLIC_URL` | Origin checks and MCP setup instructions |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | Model selection |
+| `CONFIRMATION_TTL_SECONDS` | Default 600 |
+| `HIGH_VALUE_THRESHOLD` | Default 2000 |
+| `SPEED_KMPH` | Default 20 |
+| `SIM_SPEED` | Simulator speed multiplier |
+
+**Scaling limit.** Live events use an in-process emitter, so the design assumes one instance. Running several would need Postgres `LISTEN/NOTIFY` or Redis for events. Order and confirmation safety would not change, because both rely on the database.
+
+## 15. Key decisions
+
+| Decision | Alternative | Reason |
+|---|---|---|
+| Confirmation id stored and checked in code | Prompt the model to confirm | A prompt is a request; a database check cannot be talked around |
+| Second confirmation id for high-value orders | An `acknowledged: true` flag | A model could set a flag on the first call. A new id forces a separate step and keeps the contract's single input |
+| Omit descriptions from tools | Detect and filter injections | Filters miss novel phrasing; absent text cannot be followed |
+| Genie calls `/mcp` over HTTP | Call the domain layer directly | Slight latency cost, but every Genie order also exercises the MCP server |
+| Opaque tokens | JWTs | Immediate revocation; the lookup cost is negligible here |
+| One service | Separate services | Less to deploy and fewer failure points; module boundaries still allow a split |
+
+### Bonus scope
+
+Start with the features that need the least new architecture:
+
+1. **Hinglish:** prompt support, extra affirmatives and eval cases.
+2. **Time-of-day suggestions:** pass local time to the agent.
+3. **Voice:** browser speech recognition and synthesis. Support varies by browser, so typing always remains available.
+
+Group orders come last. They need shared carts and the combined allergens and diets of every participant, which changes the ownership model.
+
+## 16. Dataset findings
+
+Dataset v1 has 120 restaurants (20 per city) and 3,000 dishes (25 per restaurant). It has no empty values and no orphaned dishes.
+
+| Assumption | Finding | Result |
+|---|---|---|
+| Prep time is per dish | `prep_minutes`, 10 to 30 | Confirmed |
+| Open or closed flag exists | `is_open`; 9 restaurants are closed | Confirmed; hours are display-only |
+| Restaurants have coordinates | `lat` and `lng`, all within about 12 km of their city's centre | Confirmed |
+| Egg dishes can be identified | `veg_type: egg`, always with an `egg` allergen tag | Confirmed |
+| Allergen gaps differ from "none" | No missing values, but 875 dishes have an empty list, including Fish Fry | Changed: empty means none of the seven tracked allergens |
+| Budget applies to the whole order | Intents use `max_total` | Confirmed |
+| Over budget means a second question | Intent 5 expects this above ₹2,000 | Supported; a profile budget below ₹2,000 is not tested by any intent |
+| No delivery fees or taxes | No such fields | Confirmed; total is the sum of the items |
+
+The seven allergen tags are `gluten`, `dairy`, `peanut`, `tree_nut`, `soy`, `egg` and `shellfish`.
+
+Two smaller points affect the code:
+
+- The dataset README gives spice as 1 to 5, but 430 dishes have level 0. Validation must accept 0.
+- Dish names repeat across restaurants and have size variants such as "(Large)", so tools must identify dishes by id.
+
+## 17. Build order
+
+1. Schema, seed script and guardrail functions with unit tests.
+2. Auth, eval token, search, cart, checkout and simulator.
+3. MCP server and contract tests. **Deploy here**, since this is what the hidden tests use.
+4. Genie agent and web app.
+5. Evals, then fix what they reveal.
+6. Good-to-have items, then bonus features.
+
+## 18. Requirement coverage
+
+| Requirement | Sections |
+|---|---|
+| M1 Auth and profile | 5, 6, 12 |
+| M2 Commerce API | 5, 6 |
+| M3 MCP server | 7, 8 |
+| M4 Genie agent | 10, 11 |
+| M5 Guardrails | 8, 9 |
+| M6 Evals | 13 |
+| G1, G2, G3 | 10, 11 |
+| Eval token contract | 6, 7, 12 |
