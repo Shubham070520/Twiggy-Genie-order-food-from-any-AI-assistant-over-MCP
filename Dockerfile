@@ -22,6 +22,6 @@ COPY --from=web /web/dist ./web/dist
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 APP_ENV=production
 USER app
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=8s --start-period=10s \
-  CMD ["python", "-c", "import os, urllib.request as r; r.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", 3000)}/healthz')"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD ["python", "-c", "import os, urllib.request as r; r.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", 3000)}/livez')"]
 CMD ["python", "-m", "twiggy"]

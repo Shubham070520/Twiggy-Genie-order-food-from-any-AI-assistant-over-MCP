@@ -6,12 +6,11 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Response
-from starlette.exceptions import HTTPException
 
 from twiggy import db
 from twiggy.api.errors import add_error_handlers
 from twiggy.api.middleware import RequestContextMiddleware
-from twiggy.api.schemas import Health
+from twiggy.api.schemas import Alive, Health
 from twiggy.api.web import WebApp
 from twiggy.config import Settings, load_settings
 from twiggy.logs import configure_logging
@@ -39,6 +38,14 @@ def create_app(
     app.add_middleware(RequestContextMiddleware)
     add_error_handlers(app)
 
+    # HEAD is listed because Starlette would otherwise pass it on to the web app.
+    @app.get("/livez")
+    @app.head("/livez", include_in_schema=False)
+    async def livez() -> Alive:
+        """Says the process is running. Hosts can call it often without waking the database."""
+        return Alive()
+
+    @app.head("/healthz", include_in_schema=False)
     @app.get("/healthz", responses={503: {"model": Health}})
     async def healthz(response: Response) -> Health:
         response.headers["cache-control"] = "no-store"
@@ -51,14 +58,7 @@ def create_app(
             return Health(status="unavailable", database="down")
         return Health(status="ok", database="up")
 
-    # Register real routes above this line. It stops the web app answering for the API.
-    methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
-
-    @app.api_route("/api/{path:path}", methods=methods, include_in_schema=False)
-    @app.api_route("/mcp", methods=methods, include_in_schema=False)
-    async def not_found() -> None:
-        raise HTTPException(404)
-
+    # Register routes above this line, because the web app takes every other address.
     if (web_dir / "index.html").exists():
         app.mount("/", WebApp(directory=web_dir, html=True))
     return app

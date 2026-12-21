@@ -5,11 +5,18 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+_SERVER_PATHS = {"api", "mcp"}
+
 
 class WebApp(StaticFiles):
-    """Falls back to index.html, so the web app can handle its own page addresses."""
+    """Falls back to index.html, so the web app can handle its own page addresses.
+
+    Never answers for the API or MCP server, where a web page would hide a wrong address.
+    """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        if scope["path"].lstrip("/").split("/")[0] in _SERVER_PATHS:
+            raise HTTPException(404)
         try:
             return await super().get_response(path, scope)
         except HTTPException as error:

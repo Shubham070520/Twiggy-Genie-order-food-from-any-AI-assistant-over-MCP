@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from twiggy.app import create_app
@@ -132,12 +132,67 @@ async def test_logs_leave_out_headers_and_query_strings(
     assert "s3cret" not in logs.getvalue()
 
 
-async def test_the_web_app_does_not_answer_for_the_api(tmp_path: Path) -> None:
+async def test_alive_does_not_need_the_database() -> None:
+    async with client_for(build(database_down)) as client:
+        response = await client.get("/livez")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.fixture
+async def site(tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
+    """The app as deployed, with a built web app and a database that is down."""
     (tmp_path / "index.html").write_text("<h1>Genie</h1>")
-    async with client_for(build(web_dir=tmp_path)) as client:
-        assert "Genie" in (await client.get("/")).text
-        assert "Genie" in (await client.get("/profile")).text
-        assert (await client.get("/missing.js")).status_code == 404
-        api = await client.get("/api/nothing")
-    assert api.status_code == 404
-    assert api.json()["code"] == "NOT_FOUND"
+    async with client_for(build(database_down, web_dir=tmp_path)) as client:
+        yield client
+
+
+async def test_head_reports_health_too(site: httpx.AsyncClient) -> None:
+    assert (await site.head("/healthz")).status_code == 503
+    assert (await site.head("/livez")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/profile", "/apiary"])
+async def test_the_web_app_handles_its_own_pages(site: httpx.AsyncClient, path: str) -> None:
+    response = await site.get(path)
+    assert response.status_code == 200
+    assert "Genie" in response.text
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE"])
+@pytest.mark.parametrize(
+    "path", ["/api", "/api/", "/api/nothing", "/mcp", "/mcp/", "/mcp/nothing", "//api/nothing"]
+)
+async def test_the_web_app_does_not_answer_for_the_api(
+    site: httpx.AsyncClient, method: str, path: str
+) -> None:
+    response = await site.request(method, f"http://test{path}")
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/json"
+
+
+async def test_missing_files_are_not_found(site: httpx.AsyncClient) -> None:
+    assert (await site.get("/missing.js")).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "UNAUTHENTICATED"),
+        (405, "METHOD_NOT_ALLOWED"),
+        (418, "BAD_REQUEST"),
+        (500, "INTERNAL_ERROR"),
+        (503, "UNAVAILABLE"),
+    ],
+)
+async def test_error_codes_match_the_status(status: int, code: str) -> None:
+    app = build()
+
+    @app.get("/fails")
+    async def fails() -> None:
+        raise HTTPException(status, "details")
+
+    async with client_for(app) as client:
+        response = await client.get("/fails")
+    assert response.status_code == status
+    assert response.json()["code"] == code

@@ -66,7 +66,7 @@ You will need to create these accounts and enter the secrets yourself.
 **Done when**
 
 - [x] The server, web app, tests and web build all work from a clean clone.
-- [ ] CI passes on `main`.
+- [x] CI passes on `main`.
 - [ ] The public `/healthz` URL returns 200.
 
 ## Phase 1: Data
@@ -144,7 +144,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [ ] Return a stage 2 confirmation when the total exceeds ₹2,000, the budget or the cart maximum.
 - [ ] Copy item names, prices and the delivery address into the order, then empty the cart and clear its price limit. Keep allergy and diet constraints.
 - [ ] Implement tracking and cancellation with conditional status updates.
-- [ ] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart.
+- [ ] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart. Query only while orders are active, so Neon can sleep.
 - [ ] Emit an event for every status change, for later use by SSE.
 
 **Tests** (real Postgres)

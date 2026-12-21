@@ -34,7 +34,7 @@ You need [uv](https://docs.astral.sh/uv/), Node 24 and Docker.
    npm run dev --prefix web
    ```
 
-The web app runs at http://localhost:5173 and the server at http://localhost:3000. Check the server and database at http://localhost:3000/healthz.
+The web app runs at http://localhost:5173 and the server at http://localhost:3000. Check the server and database at http://localhost:3000/healthz. On a host, point frequent health checks at `/livez` instead, so they do not keep the database awake.
 
 ## Check your changes
 

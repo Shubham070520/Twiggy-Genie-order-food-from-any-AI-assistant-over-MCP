@@ -7,8 +7,19 @@ from starlette.responses import JSONResponse
 
 from twiggy.api.schemas import ErrorBody
 
-_CODES = {401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 429: "RATE_LIMITED"}
+_CODES = {
+    401: "UNAUTHENTICATED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    429: "RATE_LIMITED",
+    503: "UNAVAILABLE",
+}
 _MESSAGES = {404: "There is nothing at this address."}
+
+
+def _code_for(status: int) -> str:
+    return _CODES.get(status, "BAD_REQUEST" if status < 500 else "INTERNAL_ERROR")
 
 
 def error_response(
@@ -23,7 +34,7 @@ async def _on_http_error(request: Request, error: Exception) -> JSONResponse:
     return error_response(
         request.state.request_id,
         error.status_code,
-        _CODES.get(error.status_code, "BAD_REQUEST"),
+        _code_for(error.status_code),
         _MESSAGES.get(error.status_code, str(error.detail)),
         dict(error.headers or {}),
     )

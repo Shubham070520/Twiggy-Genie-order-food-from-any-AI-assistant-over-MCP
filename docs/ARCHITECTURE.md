@@ -159,7 +159,8 @@ Allergens in **user profiles** also need normalising, because people and test pr
 | `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | History, tracking, cancellation |
 | `POST /api/chat` | Genie turn, streamed as SSE |
 | `GET /api/events` | Order and cart updates for this user, over SSE |
-| `GET /healthz` | Health check |
+| `GET /livez` | Is the process running? For frequent checks by the host |
+| `GET /healthz` | Does the database answer too? For release checks and people |
 
 ### Search and ETA
 
@@ -475,6 +476,7 @@ flowchart LR
 
 - **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
 - **Release:** run migrations, start the server, check `/healthz`, then run an MCP smoke test.
+- **Health checks:** the container and host poll `/livez`, which does not touch the database. Polling `/healthz` would keep Neon awake all day and use up its compute hours.
 - **Logging:** structured JSON with request id, tool name, duration and error code.
 
 | Variable | Purpose |
