@@ -1,0 +1,343 @@
+# Twiggy Genie: Implementation Plan
+
+This plan turns [ARCHITECTURE.md](ARCHITECTURE.md) into ordered work. "Arch 8" means section 8 of that document. Requirement tags such as (M3) come from [problemStatement.md](problemStatement.md).
+
+## How to use this plan
+
+- Work through the phases in order. Start the next one only when every **Done when** item passes.
+- Write the tests listed in a phase during that phase.
+- Commit at least once per phase, with all tests passing.
+- If the code has to differ from the architecture, update ARCHITECTURE.md in the same commit.
+
+## Phases at a glance
+
+| Phase | Outcome | Covers |
+|---|---|---|
+| 0. Setup | Empty app runs locally, in CI and on the host | Engineering |
+| 1. Data | Dataset loaded into Postgres | M2 |
+| 2. Catalogue, guardrails and cart | Safe search and cart rules, tested without a server | M2, M5 |
+| 3. Checkout and orders | Confirmation flow and order lifecycle | M2, M3, M5 |
+| 4. Auth and REST API | Users, tokens and HTTP endpoints | M1, M2, eval contract |
+| 5. MCP server | Public `/mcp`, ready for the hidden tests | M3, M5 |
+| 6. Genie agent | Ordering by chat through MCP | M4, M5 |
+| 7. Web app | Chat, tool trace, cart and tracking | M1, M4, G1, G3 |
+| 8. Evals | Measured results and fixes | M6 |
+| 9. Submission | Docs, hardening and final checks | Engineering |
+| 10. Extras | Preference memory and bonus features | G2, bonus |
+
+```mermaid
+flowchart LR
+    P0[0 Setup] --> P1[1 Data] --> P2[2 Catalogue and cart] --> P3[3 Checkout] --> P4[4 Auth and REST]
+    P4 --> P5[5 MCP server]
+    P5 --> MA{{Milestone A:<br/>hidden tests can run}}
+    MA --> P6[6 Agent] --> P7[7 Web app]
+    P7 --> MB{{Milestone B:<br/>full product}}
+    MB --> P8[8 Evals] --> P9[9 Submission]
+    P9 --> MC{{Milestone C:<br/>ready to submit}}
+    MC --> P10[10 Extras]
+```
+
+**If time runs short,** drop work from the end: Phase 10 first, then visual polish in Phase 7. Never cut Phases 2, 3 or 5, because the guardrails and MCP server carry the hidden tests. Phase 8 can shrink from 40 intents to the required 25.
+
+## Phase 0: Setup
+
+**Goal:** an empty app that already builds, tests and deploys, so hosting problems appear early.
+
+**Decide first**
+
+| Decision | Default |
+|---|---|
+| Postgres | Neon in production; a separate Neon branch or local Docker for tests |
+| Host | An always-on plan on Railway, Render or Fly.io |
+| LLM provider and model | Any model with reliable tool calling; needed by Phase 6 |
+
+You will need to create these accounts and enter the secrets yourself.
+
+**Tasks**
+
+- [ ] Create the npm workspaces layout from Arch 4, with strict TypeScript.
+- [ ] Set up ESLint, Prettier and Vitest.
+- [ ] Add environment loading that validates variables with Zod and fails at startup if one is missing.
+- [ ] Add `.env.example` covering the variables in Arch 14.
+- [ ] Create the Express app with `GET /healthz`, request ids and structured logs that redact secrets.
+- [ ] Add a Dockerfile and a CI workflow for typecheck, lint, tests and build. CI needs a Postgres service.
+- [ ] Deploy the empty app.
+
+**Done when**
+
+- [ ] `npm run dev`, `npm test` and `npm run build` work from a clean clone.
+- [ ] CI passes on `main`.
+- [ ] The public `/healthz` URL returns 200.
+
+## Phase 1: Data
+
+**Goal:** the full dataset in Postgres, validated and repeatable. (Arch 5, 16)
+
+**Tasks**
+
+- [ ] Define every table from Arch 5 in Drizzle and generate the first migration.
+- [ ] Add the constraints that protect correctness: unique `carts.user_id`, unique `orders.confirmation_id`, unique (`cart_id`, `dish_id`) and positive quantities.
+- [ ] Add indexes for restaurants by city, dishes by restaurant, tokens by hash, and orders by `next_transition_at`.
+- [ ] Write Zod schemas for the dataset. Accept spice 0 to 5 and only the seven known allergens.
+- [ ] Write the seed script as an upsert that keeps the original ids.
+- [ ] Compute each city's centre for users who have no address.
+
+**Tests**
+
+- Seeding twice gives the same result as seeding once.
+- An unknown allergen or an orphaned dish makes the seed fail.
+
+**Done when**
+
+- [ ] The database has 120 restaurants, 3,000 dishes and 9 closed restaurants.
+- [ ] `R001` and `D0001` match the JSON files.
+
+## Phase 2: Catalogue, guardrails and cart
+
+**Goal:** the safety rules as pure functions, used by search and the cart. (Arch 6, 7, 9)
+
+**Tasks: guardrails**
+
+- [ ] Normalise allergen names: `groundnut`, `milk`, `nuts` and similar.
+- [ ] Merge profile and cart constraints so that the stricter value always wins.
+- [ ] Check diet for `veg`, `eggetarian`, `jain` and `nonveg`.
+- [ ] Check allergens by tag and by dish name. Produce a warning for untracked allergens such as fish.
+- [ ] Define the shared error codes and messages in `packages/contracts`.
+
+**Tasks: catalogue**
+
+- [ ] Implement distance, travel time and ETA.
+- [ ] Implement search with every filter in Arch 7, limited to the user's city, returning matching dishes.
+- [ ] Implement menus with `hidden_count`.
+- [ ] Build output through an explicit list of allowed fields, so descriptions cannot leak in.
+
+**Tasks: cart**
+
+- [ ] Add, update, remove and view items, with total, ETA and warnings.
+- [ ] Reject closed restaurants, other cities, unsafe dishes and invalid quantities.
+- [ ] Enforce one restaurant per cart, with `replace_cart`.
+- [ ] Save tightened constraints on the cart, and increase `version` on every change.
+
+**Tests**
+
+- Every diet against every `veg_type` and `jain_friendly` value.
+- Every tracked allergen, plus Fish Fry for a user with a fish allergy.
+- Constraints can be tightened but never relaxed.
+- ETA for known coordinates, including the cart maximum.
+- No search or menu output contains text from any of the eight injected descriptions.
+
+**Done when**
+
+- [ ] Sample intent 1 returns 6 matching dishes at spice 3 or above, with `SPEED_KMPH` at 20.
+- [ ] `packages/domain` imports no server, MCP or AI library, enforced by a lint rule.
+
+## Phase 3: Checkout and orders
+
+**Goal:** no order without a valid confirmation, even under concurrent calls. (Arch 6, 8)
+
+**Tasks**
+
+- [ ] Compute the cart hash from dishes, quantities, prices, address and constraints.
+- [ ] Implement preview: recheck everything, then save a random confirmation id with its expiry.
+- [ ] Implement placement as one transaction with row locks and the five checks in Arch 8.
+- [ ] Return a stage 2 confirmation when the total exceeds ₹2,000, the budget or the cart maximum.
+- [ ] Copy item names and prices into the order, then empty the cart.
+- [ ] Implement tracking and cancellation with conditional status updates.
+- [ ] Build the simulator with `SIM_SPEED`, and have it catch up on overdue orders after a restart.
+- [ ] Emit an event for every status change, for later use by SSE.
+
+**Tests** (real Postgres)
+
+- Rejected ids: made up, expired, already used, and belonging to another user.
+- A cart, price or address change after the preview returns `CART_CHANGED`.
+- A restaurant that closes after the preview blocks the order.
+- Two simultaneous placements create one order.
+- A total of ₹2,000 needs one confirmation; ₹2,001 needs two.
+- A cancellation racing a status change has exactly one winner.
+
+**Done when**
+
+- [ ] All the tests above pass repeatedly in CI, including the concurrent ones.
+- [ ] An order moves from PLACED to DELIVERED without manual steps.
+
+## Phase 4: Auth and REST API
+
+**Goal:** real users and tokens, with complete isolation. (Arch 6, 12)
+
+**Tasks**
+
+- [ ] Sign up, log in and log out, with Argon2id hashes and secure cookies.
+- [ ] Profile endpoints for address, diet, allergens and budget. Decide how an address gets coordinates: a map pin, or the city centre as a fallback.
+- [ ] Issue, hash, expire and revoke tokens.
+- [ ] One authentication middleware that accepts a cookie or a bearer token and yields a `userId`.
+- [ ] `POST /api/eval/token`, exactly as the contract states. `budget` is optional, because 39 of the 40 sample profiles omit it.
+- [ ] The remaining REST endpoints as thin calls into the domain layer.
+- [ ] Origin checks on cookie-authenticated writes, and rate limits.
+
+**Tests**
+
+- User A cannot read or change user B's cart, orders, confirmations or tokens.
+- Two eval calls with the same profile create two different users.
+- All four diet values are accepted; an unknown city or diet returns a clear 400.
+- Expired and revoked tokens return 401.
+
+**Done when**
+
+- [ ] A full order works through REST alone: eval token, search, cart, preview, place, track.
+
+## Phase 5: MCP server
+
+**Goal:** a deployed MCP endpoint that passes our own version of the hidden tests. (Arch 7)
+
+**Tasks**
+
+- [ ] Mount stateless Streamable HTTP at `/mcp` with bearer authentication.
+- [ ] Register the eight required tools and `update_cart_item`, with input and output schemas and annotations.
+- [ ] Write descriptions that tell a client to show the preview and wait for a yes.
+- [ ] Map domain errors to `isError` results with a code, message and next step.
+- [ ] Let `get_menu` read any restaurant, since the graders use fixed ids such as `R001`. Adding a dish from another city still returns `OUT_OF_AREA`.
+- [ ] Write a smoke test that runs the full flow against any base URL.
+- [ ] Deploy, then migrate and seed production.
+- [ ] Connect MCP Inspector and one of Cursor or Claude Desktop. Record the working configuration for the README.
+
+**Tests**
+
+- The official SDK client lists all required tool names and validates their outputs.
+- A missing or invalid token returns 401.
+- A rehearsal of 15 tasks on the deployed URL covers allergen, diet, budget and injection traps.
+
+**Done when**
+
+- [ ] The smoke test and the rehearsal pass against the public URL.
+- [ ] An order has been completed from a real MCP client.
+
+**Milestone A:** the hidden tests can run from here on. Keep `main` deployable.
+
+## Phase 6: Genie agent
+
+**Goal:** reliable ordering by chat, using only MCP tools. (Arch 10)
+
+**Tasks**
+
+- [ ] Configure the model through the AI SDK, chosen by environment variable.
+- [ ] Connect to `/mcp` with a short-lived token for the current user.
+- [ ] Write the prompt: ask-or-act rules, honesty about missing dishes, and tool results treated as data.
+- [ ] Run the tool loop with a limit of 8 steps, saving messages, trace and token usage.
+- [ ] Build the confirmation gate: affirmative detection, withheld `place_order`, stored id, and clearing on cart changes.
+- [ ] Supply the current cart each turn to support edits and swaps.
+- [ ] Stream `POST /api/chat` using the events in Arch 11. Accept bearer tokens too, so the eval script can use eval users.
+- [ ] Handle model timeouts and rate limits with a clear message and no lost state.
+
+**Tests**
+
+- Affirmatives: "yes" and "haan" pass; "yes, but make it two" and "yes?" do not.
+- With a scripted fake model that tries to order early, no order is created.
+- A stage 2 confirmation always waits for another user message.
+
+**Done when**
+
+- [ ] These conversations work against the real model:
+  - a simple order, from request to confirmation
+  - "make it two" with a cart, and again without one
+  - swapping a dish for something less spicy
+  - "something nice", which should get one clarifying question
+  - an order above ₹2,000
+  - a dish that conflicts with the user's allergy
+
+## Phase 7: Web app
+
+**Goal:** a clear interface for the whole journey. (Arch 11)
+
+**Tasks**
+
+- [ ] Sign up, log in, and profile setup before the first order.
+- [ ] Streaming chat with a readable, collapsible tool trace (G1).
+- [ ] A live cart panel with editable quantities.
+- [ ] A preview card built from tool data, with Confirm and Edit.
+- [ ] `/api/events` over SSE, with order updates shown in the chat (G3).
+- [ ] MCP token page, with connection instructions.
+- [ ] Loading, empty, error and reconnecting states.
+- [ ] Keyboard access, labels, contrast and a usable phone layout.
+- [ ] Serve the production build from the Node service.
+
+**Tests**
+
+- Playwright: sign up, order through chat, confirm, and see the order delivered. Use the fake model in CI.
+- An injected description containing HTML renders as plain text.
+
+**Done when**
+
+- [ ] The full journey works on the deployed site, on desktop and on a phone.
+- [ ] Refreshing mid-order loses nothing.
+
+**Milestone B:** the full product works.
+
+## Phase 8: Evals
+
+**Goal:** honest, reproducible numbers and at least one improvement they led to. (Arch 13)
+
+**Tasks**
+
+- [ ] Build the runner: fresh eval user, intent, scripted replies, then final state from the API.
+- [ ] Map each `expect` field to a check.
+- [ ] Write the independent oracle, reading the raw dataset and importing nothing from `packages/domain`.
+- [ ] Define how a clarifying question is detected, and spot-check those results by hand.
+- [ ] Mark the intents that have no matching dish, and report them separately.
+- [ ] Add the extra cases from Arch 13: all injected restaurants, closed restaurants, eggetarian, fish allergy, edits and high value.
+- [ ] Report task success, violations, average tool calls, latency and cost, with the model, commit and date.
+- [ ] Run all 40 intents three times and save the first results before fixing anything.
+- [ ] Fix the main failures, rerun, and record one failure with its before and after.
+
+**Done when**
+
+- [ ] `npm run evals` works from a clean clone with only environment variables set.
+- [ ] At least 25 intents run end to end, with a target of 40.
+- [ ] There are zero constraint violations. Any violation blocks submission.
+- [ ] Remaining failures are listed, not hidden.
+
+## Phase 9: Submission
+
+**Goal:** a stranger can run, test and understand the project.
+
+**Tasks**
+
+- [ ] README: overview, live URL, local setup, how to get a test token, MCP client configuration and eval results.
+- [ ] Update ARCHITECTURE.md from "proposed" to what was built.
+- [ ] Review security against the table in Arch 12.
+- [ ] Check the repository and its history for secrets.
+- [ ] Confirm that rate limits allow a burst of 15 or more test tasks.
+- [ ] Load the site after an idle period to confirm the host does not sleep.
+- [ ] Prepare walkthrough answers: why the confirmation id lives in code, ask versus act, and one eval failure.
+
+**Done when**
+
+- [ ] The repository opens while signed out of GitHub.
+- [ ] The setup steps work in a fresh clone.
+- [ ] The Phase 5 smoke test and rehearsal pass again on the final deployment.
+
+**Milestone C:** ready to submit.
+
+## Phase 10: Extras
+
+Start only after Milestone C. Rerun the evals after each feature.
+
+| Order | Feature | Main work | Done when |
+|---|---|---|---|
+| 1 | Preference memory (G2) | Query past orders, recheck against the current profile | "My usual" suggests a safe, available dish |
+| 2 | Hinglish | Prompt examples, affirmatives, eval cases | Hinglish cases match the English success rate |
+| 3 | Time-of-day suggestions | Pass local time to the agent | Suggestions differ sensibly by time |
+| 4 | Voice | Browser speech input and output | A full order works by voice in a supported browser |
+| 5 | Group orders | Shared carts and combined constraints | One guest's allergy blocks a dish for the whole group |
+
+Bonus points require a feature to work live, so one finished feature is worth more than several partial ones.
+
+## Main risks
+
+| Risk | Early action |
+|---|---|
+| The host sleeps or has a slow cold start | Choose an always-on plan in Phase 0 |
+| The free LLM tier limits eval runs | Check quotas before Phase 6; run intents one at a time with retries |
+| The model calls tools unreliably | Keep the provider swappable and compare models in Phase 8 |
+| Graders handle budget traps differently from our second confirmation | Return a clear status and message, and explain the behaviour in the README |
+| Claude Desktop setup differs from the documentation | Test a real client in Phase 5, not at submission |
+| Production is reseeded by mistake | The seed only upserts catalogue data and never touches users or orders |

@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** proposed design; nothing here is built yet. Requirements come from [docs/problemStatement.md](docs/problemStatement.md), and tags such as (M3) refer to it.
+**Status:** proposed design; nothing here is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
