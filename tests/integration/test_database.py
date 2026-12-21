@@ -29,16 +29,24 @@ async def test_dep_02_waits_for_a_database_that_is_waking_up(database_url: str) 
     """Neon sleeps when idle, and the first connection can take several seconds."""
     url = make_url(database_url)
 
+    proxy_closed = asyncio.Event()
+
     async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        while data := await reader.read(65536):
-            writer.write(data)
-            await writer.drain()
-        writer.close()
+        try:
+            while data := await reader.read(65536):
+                writer.write(data)
+                await writer.drain()
+        except ConnectionError:
+            pass  # One side hung up, which is how a connection normally ends here.
+        finally:
+            writer.close()
 
     async def slow_start(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await asyncio.sleep(6)
         db_reader, db_writer = await asyncio.open_connection(url.host, url.port or 5432)
         await asyncio.gather(pipe(reader, db_writer), pipe(db_reader, writer))
+        await asyncio.gather(db_writer.wait_closed(), writer.wait_closed(), return_exceptions=True)
+        proxy_closed.set()
 
     server = await asyncio.start_server(slow_start, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
@@ -49,3 +57,5 @@ async def test_dep_02_waits_for_a_database_that_is_waking_up(database_url: str) 
     finally:
         await engine.dispose()
         server.close()
+    async with asyncio.timeout(5):
+        await proxy_closed.wait()
