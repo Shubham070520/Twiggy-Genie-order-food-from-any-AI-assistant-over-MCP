@@ -18,3 +18,4 @@ class ErrorBody(BaseModel):
     code: str
     message: str
     request_id: str
+    next_step: str | None = None

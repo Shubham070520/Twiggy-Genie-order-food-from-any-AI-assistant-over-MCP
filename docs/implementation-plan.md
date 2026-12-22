@@ -168,13 +168,13 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Sign up, log in and log out, with Argon2id hashes and secure cookies.
-- [ ] Profile endpoints for address, diet, allergens and budget. Decide how an address gets coordinates: a map pin, or the city centre as a fallback.
-- [ ] Issue, hash, expire and revoke tokens.
-- [ ] One authentication middleware that accepts a cookie or a bearer token and yields a `userId`.
-- [ ] `POST /api/eval/token`, exactly as the contract states. `budget` is optional, because 39 of the 40 sample profiles omit it.
-- [ ] The remaining REST endpoints as thin calls into the domain layer.
-- [ ] Origin checks on cookie-authenticated writes, rate limits and a request size limit.
+- [x] Sign up, log in and log out, with Argon2id hashes and secure cookies.
+- [x] Profile endpoints for address, diet, allergens and budget. Decide how an address gets coordinates: a map pin, or the city centre as a fallback.
+- [x] Issue, hash, expire and revoke tokens.
+- [x] One authentication middleware that accepts a cookie or a bearer token and yields a `userId`.
+- [x] `POST /api/eval/token`, exactly as the contract states. `budget` is optional, because 39 of the 40 sample profiles omit it.
+- [x] The remaining REST endpoints as thin calls into the domain layer.
+- [x] Origin checks on cookie-authenticated writes, rate limits and a request size limit.
 
 **Tests**
 
@@ -185,7 +185,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] A full order works through REST alone: eval token, search, cart, preview, place, track.
+- [x] A full order works through REST alone: eval token, search, cart, preview, place, track.
 
 ## Phase 5: MCP server
 

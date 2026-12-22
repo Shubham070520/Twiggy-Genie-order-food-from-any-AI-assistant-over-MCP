@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 3 built: the project skeleton, the database, the catalogue, cart and guardrail rules, and checkout with the order simulator. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 4 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, and accounts with the REST API. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -153,16 +153,31 @@ Allergens in **user profiles** also need normalising, because people and test pr
 |---|---|
 | `POST /api/auth/signup`, `/login`, `/logout` | Account and web session |
 | `GET`, `PUT /api/profile` | Address, diet, allergens, default budget |
-| `POST`, `DELETE /api/mcp-tokens` | Issue or revoke a personal MCP token |
+| `GET`, `POST`, `DELETE /api/mcp-tokens` | Status, issue or revoke a personal MCP token. Each user has one; a new one ends the old one |
 | `POST /api/eval/token` | Contract endpoint: fresh user from a profile |
 | `GET /api/restaurants`, `/api/restaurants/:id/menu` | Search and menus |
-| `GET /api/cart`, `POST`, `PATCH`, `DELETE /api/cart/items` | Cart |
+| `GET /api/cart`, `POST /api/cart/items`, `PATCH`, `DELETE /api/cart/items/:dish_id`, `DELETE /api/cart/items` | Cart: view, add, set a quantity, remove one dish, empty it |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview, then place with a confirmation id |
 | `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | History, tracking, cancellation |
 | `POST /api/chat` | Genie turn, streamed as SSE |
 | `GET /api/events` | Order and cart updates for this user, over SSE |
 | `GET /livez` | Is the process running? For frequent checks by the host |
 | `GET /healthz` | Does the database answer too? For release checks and people |
+
+### Authentication rules
+
+- A bearer token decides when one is sent; otherwise the web session cookie is used. The user id always comes from the token.
+- Profile changes and MCP token management need the web session cookie. A bearer token gets 403, so an assistant holding an MCP token cannot remove an allergy or relax a diet.
+- Writes made with the cookie must come from `PUBLIC_URL`, checked with the `Origin` or `Referer` header. In development the Vite dev server's origin is also allowed. Sign-up and login refuse another site's origin, so a visitor cannot be logged in to an account they did not choose.
+- Every failure to authenticate gets the same 401 and message, whatever the reason.
+- Tokens last 30 days for the web, 90 days for MCP and 24 hours for eval users.
+- Business errors return their code, message and `next_step`. Validation errors name each field and the rule it broke, but never repeat the value sent.
+- Rate limits are counted in the process: 120 eval tokens a minute per address, 10 sign-ups per 10 minutes per address, 20 logins a minute per address and 10 per 15 minutes per account, and 600 API calls a minute per user. Request bodies are limited to 64 KB.
+- Client addresses come from Uvicorn, which trusts `X-Forwarded-For` only from the addresses in `FORWARDED_ALLOW_IPS`. Set it to the host's proxy when deploying.
+
+### Profiles and eval users
+
+A profile's location is a map pin if one is given, which must be within 25 km of the city centre, or otherwise the city centre. The eval endpoint and the profile accept common spellings, such as `Bangalore` or `non-veg`. Anything unknown returns 400 listing the valid values. Allergens are stored normalised.
 
 ### Search and ETA
 

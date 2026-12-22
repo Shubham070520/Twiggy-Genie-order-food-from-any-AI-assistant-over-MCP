@@ -57,6 +57,14 @@ class OrderView(BaseModel):
     can_cancel: bool
 
 
+class OrderSummary(BaseModel):
+    id: str
+    status: OrderStatus
+    restaurant_name: str
+    total: int
+    placed_at: datetime
+
+
 class Tracking(BaseModel):
     order: OrderView
     other_active_order_ids: list[str] = Field(
@@ -261,6 +269,28 @@ async def track_order(shop: Shop, user_id: UUID, order_id: str | None = None) ->
             order=await load_order(connection, found, shop.sim_speed),
             other_active_order_ids=[str(other) for other in active.scalars()],
         )
+
+
+async def list_orders(shop: Shop, user_id: UUID, limit: int = 50) -> list[OrderSummary]:
+    """The user's orders, newest first. Statuses may lag until each order is tracked."""
+    async with shop.engine.connect() as connection:
+        rows = await connection.execute(
+            select(Order.id, Order.status, Order.total, Order.placed_at, Restaurant.name)
+            .join(Restaurant, Restaurant.id == Order.restaurant_id)
+            .where(Order.user_id == user_id)
+            .order_by(Order.placed_at.desc(), Order.id)
+            .limit(limit)
+        )
+        return [
+            OrderSummary(
+                id=str(row.id),
+                status=row.status,
+                restaurant_name=clean_name(row.name),
+                total=row.total,
+                placed_at=row.placed_at,
+            )
+            for row in rows
+        ]
 
 
 async def cancel_order(shop: Shop, user_id: UUID, order_id: str) -> OrderView:

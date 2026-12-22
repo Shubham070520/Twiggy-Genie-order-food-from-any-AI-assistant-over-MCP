@@ -43,6 +43,18 @@ You need [uv](https://docs.astral.sh/uv/), Node 24 and Docker.
 
 The web app runs at http://localhost:5173 and the server at http://localhost:3000. Check the server and database at http://localhost:3000/healthz. On a host, point frequent health checks at `/livez` instead, so they do not keep the database awake.
 
+## Get a test token
+
+`POST /api/eval/token` creates a fresh test user from a profile and returns a token. Send it as `Authorization: Bearer <token>`. It lasts 24 hours.
+
+```sh
+curl -s -X POST http://localhost:3000/api/eval/token \
+  -H "content-type: application/json" \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+```
+
+`diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `allergens` and `budget` are optional. With the token you can search (`GET /api/restaurants`), fill the cart (`POST /api/cart/items`), preview (`POST /api/orders/preview`) and place an order (`POST /api/orders`). The interactive API docs are at http://localhost:3000/docs.
+
 ## Check your changes
 
 | Command | Purpose |

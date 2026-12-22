@@ -15,7 +15,6 @@ from twiggy.domain.errors import DomainError, restaurant_not_found
 from twiggy.domain.guardrails import (
     AllergenNames,
     Constraints,
-    PositiveInt,
     StatedConstraints,
     conflict,
     untracked_allergen_warnings,
@@ -35,7 +34,9 @@ from twiggy.domain.types import City, Diet, VegType
 MAX_RESTAURANTS = 20
 DISHES_PER_RESTAURANT = 5
 
-SpiceLevel = Annotated[int, Field(ge=0, le=5, strict=True)]
+# Not strict, because filters also arrive as query strings, where every value is text.
+SpiceLevel = Annotated[int, Field(ge=0, le=5)]
+PositiveInt = Annotated[int, Field(gt=0)]
 
 
 # --- Inputs
@@ -73,7 +74,7 @@ class SearchFilters(DishFilters):
     include_closed: bool = Field(
         False, description="Also show closed restaurants, which cannot take orders."
     )
-    limit: int = Field(10, ge=1, le=MAX_RESTAURANTS, strict=True)
+    limit: int = Field(10, ge=1, le=MAX_RESTAURANTS)
 
 
 # --- Outputs: only the fields listed here can leave the service

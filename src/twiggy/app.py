@@ -9,7 +9,9 @@ import structlog
 from fastapi import FastAPI, Response
 
 from twiggy import db, simulator
+from twiggy.api import accounts, shopping
 from twiggy.api.errors import add_error_handlers
+from twiggy.api.limits import BodySizeLimit, Limits, RateLimiter
 from twiggy.api.middleware import RequestContextMiddleware
 from twiggy.api.schemas import Alive, Health
 from twiggy.api.web import WebApp
@@ -25,6 +27,7 @@ def create_app(
     settings: Settings,
     check_database: Callable[[], Awaitable[None]] | None = None,
     web_dir: Path = WEB_DIR,
+    limits: Limits | None = None,
 ) -> FastAPI:
     engine = db.create_engine(settings.database_url.get_secret_value())
     shop = Shop(
@@ -49,6 +52,10 @@ def create_app(
 
     app = FastAPI(title="Twiggy", lifespan=lifespan)
     app.state.shop = shop
+    app.state.settings = settings
+    app.state.limits = limits or Limits()
+    app.state.limiter = RateLimiter()
+    app.add_middleware(BodySizeLimit)
     app.add_middleware(RequestContextMiddleware)
     add_error_handlers(app)
 
@@ -71,6 +78,9 @@ def create_app(
             response.status_code = 503
             return Health(status="unavailable", database="down")
         return Health(status="ok", database="up")
+
+    app.include_router(accounts.router)
+    app.include_router(shopping.router)
 
     # Register routes above this line, because the web app takes every other address.
     if (web_dir / "index.html").exists():
