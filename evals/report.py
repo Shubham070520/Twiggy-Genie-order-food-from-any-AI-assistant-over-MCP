@@ -202,6 +202,8 @@ def markdown(meta: dict[str, Any], runs: Sequence[Sequence[dict[str, Any]]]) -> 
         "|---|---|---|",
     ]
     for r in first.values():
+        if r["status"] == "ERROR":
+            continue  # An error reply judges nothing, even if its wording happens to match.
         if r["group"] == "clarifying":
             judged = "asked a question" if r["asked_question"] else "did not ask"
         elif r["group"] in {"no_match"} or (r["group"] == "extra" and not r["feasible"]):

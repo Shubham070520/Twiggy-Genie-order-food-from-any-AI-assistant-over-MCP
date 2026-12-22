@@ -136,6 +136,27 @@ async def test_eval_tokens_are_rate_limited(seeded_database_url: str) -> None:
     assert int(response.headers["retry-after"]) > 0
 
 
+async def test_eval_tokens_have_an_overall_cap_whatever_the_address(
+    seeded_database_url: str,
+) -> None:
+    # Each request claims another address, as a client can behind a proxy that keeps its header.
+    app = build_app(seeded_database_url, Limits(eval_token_overall=Rule(3, 60)))
+    async with running(app), client(app) as anyone:
+        for n in range(3):
+            response = await anyone.post(
+                "/api/eval/token",
+                json={"diet": "veg", "city": "Pune"},
+                headers={"x-forwarded-for": f"10.0.0.{n}"},
+            )
+            assert response.status_code == 200
+        response = await anyone.post(
+            "/api/eval/token",
+            json={"diet": "veg", "city": "Pune"},
+            headers={"x-forwarded-for": "10.0.0.99"},
+        )
+    assert response.status_code == 429
+
+
 # --- Accounts
 
 

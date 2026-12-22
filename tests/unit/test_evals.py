@@ -305,6 +305,19 @@ def test_usage_and_cost_are_unknown_when_any_part_is_unknown() -> None:
     assert "| T | extra |" in text
 
 
+def test_errored_cases_are_left_out_of_the_wording_hand_check() -> None:
+    meta = {"date": "today", "commit": "abc", "dirty": False, "base_url": "http://x"}
+    records = []
+    for name, reply in (("Asked", "Which one would you like?"), ("Broke", "Sorry, I couldn't.")):
+        c = case(id=name, source="dataset", expect={"asks_clarifying_question": True})
+        error = "MODEL_RATE_LIMITED" if name == "Broke" else None
+        run = CaseRun(c, turns=[turn(c.text, text=reply, error=error)])
+        records.append(case_record(run, score(run)))
+    hand_check = markdown(meta, [records]).split("## Wording judgements")[1]
+    assert "| Asked | asked a question |" in hand_check
+    assert "Broke" not in hand_check
+
+
 # --- Resuming
 
 

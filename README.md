@@ -2,7 +2,21 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 
-**Status:** in development. Ordering works in the web app, over the REST API, through the MCP server and in Genie chat.
+Twiggy is a food-delivery service built on the provided dataset of 120 restaurants and 3,000 dishes in six Indian cities. It has four ways in, all backed by the same rules:
+
+- **MCP server** at `/mcp`, so Claude Desktop, Cursor or any MCP client can search, fill a cart, preview, order, track and cancel.
+- **Genie**, a chat agent in the web app that orders through that same MCP server, showing each tool step, a preview card and live tracking.
+- **REST API** under `/api`, with interactive docs at `/docs`.
+- **Web app** for sign-up, profile, orders and MCP tokens.
+
+What makes it safe to let a model order:
+
+- **Diet and allergens are enforced in code**, at search, add, preview and place time. Unsafe dishes never reach the model, and a confused model gets an error, not a bad order.
+- **Orders need a confirmation id** from a preview. It is single-use, tied to that exact cart and expires after 10 minutes. Orders above ₹2,000 or over budget need a second one. In Genie, `place_order` is not even offered to the model until the user says a plain "yes".
+- **Restaurant descriptions never reach a model**, so the eight with injected instructions have nothing to say to it.
+- **An independent eval oracle** checks every cart and order against the raw dataset.
+
+**Status:** complete for the required scope. Not done yet: a check in a real MCP client, eval runs of all 40 intents, and the extras (Phase 10).
 
 **Live:** https://twiggy-genie-order-food-from-any-ai.onrender.com, with the MCP server at https://twiggy-genie-order-food-from-any-ai.onrender.com/mcp. It runs on Render's free plan, which sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes to keep it awake.
 
@@ -10,10 +24,30 @@ Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Implementation plan](docs/implementation-plan.md)
 - [Edge cases](docs/edge-cases.md)
+- [Walkthrough answers](docs/walkthrough.md): why the confirmation id lives in code, ask versus act, and one eval failure
+
+## Try it on the live app
+
+No setup is needed. Get a test token, then call the MCP server with it (or put it in an MCP client, as shown below):
+
+```sh
+curl -s -X POST https://twiggy-genie-order-food-from-any-ai.onrender.com/api/eval/token \
+  -H "content-type: application/json" \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+```
+
+To use Genie, open the live URL, sign up and fill in your profile. The live app runs on Groq's free tier, which allows about 100 model requests a day, so Genie may say it is busy late in the day. The MCP server and REST API do not use the model and are not affected.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Node 24 and Docker.
+You need [uv](https://docs.astral.sh/uv/), Node 24, Docker and Git.
+
+0. Clone the repository:
+
+   ```sh
+   git clone https://github.com/Shubham070520/Twiggy-Genie-order-food-from-any-AI-assistant-over-MCP.git twiggy
+   cd twiggy
+   ```
 
 1. Install packages and start the database:
 
@@ -147,6 +181,7 @@ uv run python -m evals --base-url http://localhost:3000 --repeat 3
 - **Success:** intents the dataset can meet need an order of what was asked. Intents with no matching dish, such as paneer biryani in Pune, need Genie to say so; they are reported separately. Clarifying intents need a question in the first reply with nothing added to the cart. The two wording checks are heuristics, so the report lists the replies they judged for a hand check.
 - **Report:** `evals/results/<date>-<commit>/` holds one JSON file per run, with every turn, and `summary.md`: success by group, violations, tool calls per case, turn latency (p50 and p95), tokens and cost at the list prices in `evals/prices.py`, with the model, commit and date.
 - **Rate limits:** a provider error such as `MODEL_RATE_LIMITED` reruns the case from scratch after `--retry-wait` seconds (default 60), up to `--retries` times; cases that still fail are reported as errors, not hidden. After `--stop-after` cases in a row end that way (default 3), the run stops, since the limit is probably used up for the day.
+- **Results so far:** the first run, of the 13 distinct intents on 22 December 2026, gave 2 passes, 0 violations and 11 errors, nearly all Groq rate limits ([report](evals/results/2026-12-22-1315-293a642/summary.md)). It showed each model step was sending the full tool schemas and results. Genie now sends smaller schemas and results, caps searches per message and waits out short rate limits. Runs of all 40 intents, three times each, are in progress on the free tier; their reports will appear in `evals/results/`.
 - **Finishing over several days:** results are saved after every run. `--resume evals/results/<folder>` runs only the cases that folder has not finished, those missing or ended in an error, and rewrites its files. Each case records the commit and time it ran at. On Groq's free tier, which allows 100 requests a day for `openai/gpt-oss-20b`, that is roughly 10 to 15 cases a day:
 
   ```sh

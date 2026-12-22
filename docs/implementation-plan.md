@@ -305,19 +305,19 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] README: overview, live URL, local setup, how to get a test token, MCP client configuration and eval results.
-- [ ] Update ARCHITECTURE.md from "proposed" to what was built.
-- [ ] Review security against the table in Arch 12.
-- [ ] Check the repository and its history for secrets.
-- [ ] Confirm that rate limits allow a burst of 15 or more test tasks.
-- [ ] Load the site after an idle period to confirm the host does not sleep.
-- [ ] Prepare walkthrough answers: why the confirmation id lives in code, ask versus act, and one eval failure.
+- [x] README: overview, live URL, local setup, how to get a test token, MCP client configuration and eval results. The eval results so far are the first run; the full 40-intent runs will be added as they finish.
+- [x] Update ARCHITECTURE.md from "proposed" to what was built.
+- [x] Review security against the table in Arch 12. Two gaps found and fixed: on Render a client could forge `X-Forwarded-For` to slip past per-address limits, now bounded by overall caps on eval tokens and sign-ups; and responses sent no framing or sniffing headers.
+- [x] Check the repository and its history for secrets. None found; the only passwords are for local development databases.
+- [x] Confirm that rate limits allow a burst of 15 or more test tasks. 120 eval tokens a minute per address and 600 overall, 600 calls a minute per user; the smoke test's 15 tasks pass on the live app.
+- [ ] Load the site after an idle period to confirm the host does not sleep. Depends on the external monitor calling `/livez`.
+- [x] Prepare walkthrough answers: why the confirmation id lives in code, ask versus act, and one eval failure. See [walkthrough.md](walkthrough.md).
 
 **Done when**
 
-- [ ] The repository opens while signed out of GitHub.
-- [ ] The setup steps work in a fresh clone.
-- [ ] The Phase 5 smoke test and rehearsal pass again on the final deployment.
+- [x] The repository opens while signed out of GitHub. An anonymous clone works.
+- [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database.
+- [ ] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `b0ce90a`; to repeat once the Phase 9 changes are deployed.
 
 **Milestone C:** ready to submit.
 

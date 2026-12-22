@@ -50,7 +50,9 @@ SameSite = Depends(_same_site)
 @router.post("/eval/token", tags=["eval"])
 async def eval_token(profile: EvalProfile, request: Request, shop: ShopDep) -> Token:
     """Creates a fresh user with this profile, for automated tests. Use the token for /mcp."""
-    limiter(request).hit(f"eval:{client_address(request)}", limits(request).eval_token)
+    rules = limits(request)
+    limiter(request).hit("eval:*", rules.eval_token_overall)
+    limiter(request).hit(f"eval:{client_address(request)}", rules.eval_token)
     return Token(token=await accounts.create_eval_user(shop.engine, profile))
 
 
@@ -58,7 +60,9 @@ async def eval_token(profile: EvalProfile, request: Request, shop: ShopDep) -> T
 async def sign_up(
     credentials: Credentials, request: Request, response: Response, shop: ShopDep
 ) -> AccountView:
-    limiter(request).hit(f"signup:{client_address(request)}", limits(request).sign_up)
+    rules = limits(request)
+    limiter(request).hit("signup:*", rules.sign_up_overall)
+    limiter(request).hit(f"signup:{client_address(request)}", rules.sign_up)
     user_id = await accounts.sign_up(shop.engine, credentials)
     set_session(response, request, await accounts.issue_token(shop.engine, user_id, TokenKind.WEB))
     return await accounts.get_account(shop.engine, user_id)

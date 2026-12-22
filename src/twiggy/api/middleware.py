@@ -1,4 +1,4 @@
-"""Request ids, request logs and the last line of defence for errors."""
+"""Request ids, security headers, request logs and the last line of defence for errors."""
 
 import re
 import time
@@ -12,6 +12,14 @@ from twiggy.api.errors import error_response
 
 log = structlog.get_logger()
 _SAFE_REQUEST_ID = re.compile(r"[\w-]{1,64}", re.ASCII)
+# Sent with every response: no framing by other sites, no guessing content types, and no full
+# addresses leaked to other sites in the Referer header.
+SECURITY_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "frame-ancestors 'none'",
+    "referrer-policy": "same-origin",
+}
 
 
 class RequestContextMiddleware:
@@ -34,7 +42,10 @@ class RequestContextMiddleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)["x-request-id"] = request_id
+                headers = MutableHeaders(scope=message)
+                headers["x-request-id"] = request_id
+                for name, value in SECURITY_HEADERS.items():
+                    headers.setdefault(name, value)
             await send(message)
 
         started = time.perf_counter()

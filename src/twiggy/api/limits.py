@@ -30,6 +30,11 @@ class Limits:
     sign_up: Rule = Rule(10, 600)
     log_in_per_address: Rule = Rule(20, 60)
     log_in_per_account: Rule = Rule(10, 900)
+    # Caps for everyone together. Behind a proxy that passes on a client's own X-Forwarded-For,
+    # a client can claim a new address on every request; these still bound how many users can
+    # be created. Logins need no such cap: the per-account limit holds whatever the address.
+    eval_token_overall: Rule = Rule(600, 60)
+    sign_up_overall: Rule = Rule(100, 600)
     api_per_user: Rule = Rule(600, 60)
     # Each chat turn can make several paid model calls.
     chat_per_user: Rule = Rule(30, 60)

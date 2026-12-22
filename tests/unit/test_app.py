@@ -203,3 +203,14 @@ async def test_error_codes_match_the_status(status: int, code: str) -> None:
         response = await client.get("/fails")
     assert response.status_code == status
     assert response.json()["code"] == code
+
+
+@pytest.mark.parametrize("path", ["/", "/livez", "/api/nothing"])
+async def test_every_response_refuses_framing_and_sniffing(
+    site: httpx.AsyncClient, path: str
+) -> None:
+    headers = (await site.get(path)).headers
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["content-security-policy"] == "frame-ancestors 'none'"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["referrer-policy"] == "same-origin"

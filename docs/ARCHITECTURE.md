@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 7 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent and the web app. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. A check in a real MCP client is still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. Still open: a check in a real MCP client, eval runs of all 40 intents, and the extras in [Bonus scope](#bonus-scope), of which none is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -173,8 +173,8 @@ Allergens in **user profiles** also need normalising, because people and test pr
 - Every failure to authenticate gets the same 401 and message, whatever the reason.
 - Tokens last 30 days for the web, 90 days for MCP and 24 hours for eval users.
 - Business errors return their code, message and `next_step`. Validation errors name each field and the rule it broke, but never repeat the value sent.
-- Rate limits are counted in the process: 120 eval tokens a minute per address, 10 sign-ups per 10 minutes per address, 20 logins a minute per address and 10 per 15 minutes per account, and 600 API calls a minute per user. Request bodies are limited to 64 KB.
-- Client addresses come from Uvicorn, which trusts `X-Forwarded-For` only from the addresses in `FORWARDED_ALLOW_IPS`. Set it to the host's proxy when deploying.
+- Rate limits are counted in the process: 120 eval tokens a minute per address and 600 overall, 10 sign-ups per 10 minutes per address and 100 overall, 20 logins a minute per address and 10 per 15 minutes per account, 600 API calls a minute per user and 30 chat turns a minute per user. Request bodies are limited to 64 KB.
+- Client addresses come from Uvicorn, which trusts `X-Forwarded-For` only from the addresses in `FORWARDED_ALLOW_IPS`. Render's proxy addresses are not fixed, so there it is `*`, and Uvicorn then takes the first address in the header. Render adds to a client's own header rather than replacing it, so a client can claim any address and slip past the per-address limits. The overall caps still bound how many users can be created, and the per-account login limit does not depend on the address. Logins have no overall cap on purpose: anyone could use it up and lock everyone out.
 
 ### Profiles and eval users
 
@@ -232,7 +232,7 @@ Closed restaurants stay visible in search when requested, marked `is_open: false
 - **Authentication:** `Authorization: Bearer <token>`. Our own check runs before the SDK sees the request: it hashes the token, looks it up and checks expiry and revocation. Any token kind works. A failure returns HTTP 401 with a `WWW-Authenticate` header and the same message for every reason. The user id is then set for that request only, and each tool reads it from there; no tool takes a user id as input. MCP calls count towards the same 600-a-minute limit per user as REST calls. If a REST request carries both a cookie and a bearer token, the bearer token decides, because it is explicit.
 - **Tokens:** 256 random bits, opaque, revocable and shown once.
 
-Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README will hold tested configuration for each.
+Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README gives the configuration for each, taken from each client's documentation; trying them in the real clients is still to do.
 
 ### Tools
 
@@ -422,7 +422,7 @@ The current cart, with dish ids, is supplied on every turn. "Make it two" resolv
 
 ### Preference memory (G2)
 
-"Your usual" comes from a query over past orders: the most frequent recent dishes, rechecked against the current profile and open status. No separate memory store is needed.
+Not built yet; it is the first Phase 10 extra. The plan: "your usual" comes from a query over past orders, the most frequent recent dishes, rechecked against the current profile and open status. No separate memory store is needed.
 
 ## 11. Web app
 
@@ -452,15 +452,19 @@ Text from the model and the dataset is shown through React's escaping. Only `**b
 | Abuse of `/api/eval/token` | The contract requires it to be open, so it is rate-limited. Its users are flagged, isolated and expire after 24 hours |
 | Password guessing | Rate limits by IP and account |
 | Runaway LLM cost | Step limit, message size limit and per-user rate limit |
-| Leaked secrets | Environment variables only; tokens and passwords are redacted from logs |
+| Leaked secrets | Environment variables only; tokens and passwords are redacted from logs; request logs leave out headers and query strings |
+| Framing and content sniffing | Every response sends `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` |
+| Forged client addresses | Overall caps on eval tokens and sign-ups, as well as per-address limits (see section 6) |
 
-Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst of 15 or more automated tasks.
+Rate limits on `/mcp` and `/api/eval/token` are generous enough for a burst of 15 or more automated tasks: each task's fresh user gets 600 calls a minute, and one address can create 120 eval users a minute. The smoke test runs 15 such tasks back to back against the live app.
+
+**Review before submission (Phase 9).** Each row above was checked against the code. The full git history was searched for keys, connection strings and private keys and holds none; the only passwords in the repository belong to local development databases. The review found two gaps, both fixed: forged addresses could bypass the per-address limits, and responses sent no framing or sniffing headers.
 
 ## 13. Evals and testing
 
 ### Evals (M6)
 
-`uv run python -m evals` runs the sample intents end to end against a running server. All 40 are the target; 25 is the required minimum. For each intent, the runner:
+`uv run python -m evals` runs the sample intents end to end against a running server. All 40 are the target; 25 is the required minimum. The README describes the options. For each case, the runner:
 
 1. Creates a fresh user through `POST /api/eval/token`.
 2. Sends the intent to Genie, then answers follow-ups from a fixed script.
@@ -484,13 +488,17 @@ Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst 
 | 20, 34 | Dessert under ₹150 without tree nuts in Mumbai and Hyderabad | Say that neither city has a dessert restaurant, and offer another cuisine. Raising the price limit would not help |
 | 10, 17, 24, 31, 38 | Chinese food without soy, vegetarian | Refuse or offer another cuisine, as the dataset expects |
 
-The runner scores these as successes only when the agent is honest about the gap. The README should report them separately, so the scoring choice is visible.
+The runner scores these as successes only when the agent is honest about the gap. The report counts them in their own group, so the scoring choice is visible.
 
 **Added cases.** The 40 intents contain only 13 distinct requests, and the single injection case names a restaurant that does not exist. The suite therefore adds cases for all eight injected restaurants, closed restaurants, eggetarian and fish-allergy profiles, multi-turn edits, and a high-value order that can actually be placed.
 
 **Independent oracle.** Violations are computed from the raw dataset by separate code, not by the production guardrail functions. Otherwise a guardrail bug would hide itself.
 
 **Honest numbers.** Each report records the exact Groq model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
+
+**Provider errors.** A case that ends in a rate limit or model outage is rerun from scratch after a wait, and reported as an error, separate from failures, if it still cannot finish. Runs are saved after each case and can be resumed later, because Groq's free tier allows about 100 model requests a day, which is 10 to 15 cases.
+
+**First run.** The 13 distinct intents on 22 December 2026, on `openai/gpt-oss-20b`, gave 2 passes, 0 violations and 11 provider errors, mostly rate limits. Of 132 requests Groq answered, 64 were 429s and 3 were 413s. That led to the request trimming and rate-limit handling in section 10. The report is in `evals/results/2026-12-22-1315-293a642/`.
 
 ### Tests
 
@@ -512,7 +520,7 @@ flowchart LR
     HOST --> LLM[Groq]
 ```
 
-- **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
+- **Hosting:** one container. An always-on plan is best, since a cold start could time out the hidden tests.
 - **Current host:** Render's free plan, built from the `Dockerfile`, with Neon as the database. The free plan sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes. Render sets `PORT` itself; `FORWARDED_ALLOW_IPS` is `*` because Render's proxy addresses are not fixed. A redeploy restarts the single instance, which drops open event streams; orders and conversations are in Neon and survive.
 - **Release:** run `python -m twiggy.db upgrade`, start the server, check `/healthz`, then run an MCP smoke test.
 - **Health checks:** the container and host poll `/livez`, which does not touch the database. Polling `/healthz` would keep Neon awake all day and use up its compute hours.
@@ -545,7 +553,7 @@ flowchart LR
 
 ### Bonus scope
 
-Start with the features that need the least new architecture:
+None of these is built yet. Start with the features that need the least new architecture:
 
 1. **Hinglish:** prompt support, extra affirmatives and eval cases.
 2. **Time-of-day suggestions:** pass local time to the agent.
@@ -572,10 +580,12 @@ The seven allergen tags are `gluten`, `dairy`, `peanut`, `tree_nut`, `soy`, `egg
 
 Two smaller points affect the code:
 
-- The dataset README gives spice as 1 to 5, but 430 dishes have level 0. Validation must accept 0.
-- Dish names repeat across restaurants and have size variants such as "(Large)", so tools must identify dishes by id.
+- The dataset README gives spice as 1 to 5, but 430 dishes have level 0. Validation accepts 0.
+- Dish names repeat across restaurants and have size variants such as "(Large)", so tools identify dishes by id.
 
 ## 17. Build order
+
+The project was built in this order, as the [implementation plan](implementation-plan.md) records phase by phase:
 
 1. Schema, seed script and guardrail functions with unit tests.
 2. Auth, eval token, search, cart, checkout and simulator.
@@ -594,5 +604,6 @@ Two smaller points affect the code:
 | M4 Genie agent | 10, 11 |
 | M5 Guardrails | 8, 9 |
 | M6 Evals | 13 |
-| G1, G2, G3 | 10, 11 |
+| G1, G3 | 10, 11 |
+| G2 (not built yet) | 10 |
 | Eval token contract | 6, 7, 12 |
