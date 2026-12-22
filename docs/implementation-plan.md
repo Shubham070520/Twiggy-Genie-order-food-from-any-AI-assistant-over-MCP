@@ -254,15 +254,15 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Sign up, log in, and profile setup before the first order.
-- [ ] Streaming chat with a readable, collapsible tool trace (G1).
-- [ ] A live cart panel with editable quantities.
-- [ ] A preview card built from tool data, with Confirm and Edit.
-- [ ] `/api/events` over SSE, with order updates shown in the chat (G3).
-- [ ] MCP token page, with connection instructions.
-- [ ] Loading, empty, error and reconnecting states.
-- [ ] Keyboard access, labels, contrast and a usable phone layout.
-- [ ] Serve the production build from FastAPI.
+- [x] Sign up, log in, and profile setup before the first order.
+- [x] Streaming chat with a readable, collapsible tool trace (G1).
+- [x] A live cart panel with editable quantities.
+- [x] A preview card built from tool data, with Confirm and Edit.
+- [x] `/api/events` over SSE, with order updates shown in the chat (G3).
+- [x] MCP token page, with connection instructions.
+- [x] Loading, empty, error and reconnecting states.
+- [x] Keyboard access, labels, contrast and a usable phone layout.
+- [x] Serve the production build from FastAPI.
 
 **Tests**
 
@@ -271,8 +271,8 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] The full journey works on the deployed site, on desktop and on a phone.
-- [ ] Refreshing mid-order loses nothing.
+- [ ] The full journey works on the deployed site, on desktop and on a phone. It works locally on both sizes; deployment is still to do.
+- [x] Refreshing mid-order loses nothing.
 
 **Milestone B:** the full product works.
 

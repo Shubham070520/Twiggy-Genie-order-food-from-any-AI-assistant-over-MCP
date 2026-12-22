@@ -78,6 +78,8 @@ class _Gate:
     can_place: bool
     latest_preview: str | None = None
     placed_order: str | None = None
+    # The preview card shown by the latest tool call, saved so a reloaded page can show it again.
+    card: dict[str, Any] | None = None
 
 
 @dataclass
@@ -144,6 +146,10 @@ class Genie:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return self._drain(queue, task)
+
+    def is_replying(self, user_id: UUID) -> bool:
+        """True while a reply for this user is being written."""
+        return user_id in self._busy
 
     async def wait_for_turns(self) -> None:
         """For tests and shutdown: lets running turns finish."""
@@ -273,6 +279,7 @@ class Genie:
             # One at a time, in order, even if the model asked for several at once.
             for call in reply.tool_calls:
                 record.tool_calls += 1
+                gate.card = None
                 result, ends_turn = await self._execute(client, tools, call, gate, emit)
                 step["calls"].append(
                     {
@@ -281,6 +288,10 @@ class Genie:
                         "arguments": call.arguments,
                         "result": result.text[:RESULT_LIMIT],
                         "is_error": result.is_error,
+                        "summary": summarize(
+                            call.name, parse_arguments(call.arguments) or {}, result
+                        ),
+                        "card": gate.card,
                     }
                 )
                 messages.append(
@@ -384,13 +395,15 @@ class Genie:
             emit(Event("cart_updated", {"cart": output}))
         elif name == "preview_order":
             gate.latest_preview = output["confirmation_id"]
-            emit(Event("preview", {"stage": 1, **output}))
+            gate.card = {"stage": 1, **output}
+            emit(Event("preview", gate.card))
         elif name == "place_order":
             gate.latest_preview = None
             if output["status"] == "confirmation_required":
                 gate.latest_preview = output["confirmation_id"]
                 latest = await _structured(client, "view_cart", {})
-                emit(Event("preview", {"stage": 2, **output, "cart": latest}))
+                gate.card = {"stage": 2, **output, "cart": latest}
+                emit(Event("preview", gate.card))
                 reasons = " ".join(output.get("reasons") or [])
                 return (
                     f"Before I place it, please confirm once more. {reasons} "

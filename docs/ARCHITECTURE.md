@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 6 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server and the Genie agent. Deployment, a check in a real MCP client and the real-model conversations of Phase 6 are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 7 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent and the web app. Deployment and a check in a real MCP client are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -160,7 +160,8 @@ Allergens in **user profiles** also need normalising, because people and test pr
 | `POST /api/orders/preview`, `POST /api/orders` | Preview, then place with a confirmation id |
 | `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | History, tracking, cancellation |
 | `POST /api/chat` | Genie turn, streamed as SSE |
-| `GET /api/events` | Order and cart updates for this user, over SSE |
+| `GET /api/conversations/latest` | The latest Genie conversation, so a reloaded page carries on: messages, tool steps and any preview awaiting a yes |
+| `GET /api/events` | Order status changes for this user, over SSE |
 | `GET /livez` | Is the process running? For frequent checks by the host |
 | `GET /healthz` | Does the database answer too? For release checks and people |
 
@@ -366,7 +367,7 @@ Defence is layered, so no single layer has to be perfect:
 3. **Contain the effect.** Even a fully hijacked model cannot bypass diet, allergen, ownership or confirmation checks.
 4. **Test it.** Integration tests assert that no description text appears in any tool output.
 
-The cost of layer 1 is that the agent cannot quote a restaurant's description. The web app still shows it to people as escaped text.
+The cost of layer 1 is that the agent cannot quote a restaurant's description. The web app does not show descriptions either.
 
 ## 10. Genie agent
 
@@ -425,14 +426,18 @@ The current cart, with dish ids, is supplied on every turn. "Make it two" resolv
 
 | Area | Behaviour |
 |---|---|
-| Chat | Streams text and accepts typed or spoken input |
-| Tool trace (G1) | Collapsible steps such as "Searched for spicy dishes under ₹300, 6 found" |
-| Cart panel | Updates from cart events; quantities are editable directly |
-| Preview card | Items, total, ETA, address, warnings, Confirm and Edit |
-| Tracking (G3) | Status changes appear in the chat through `/api/events` |
-| Profile | Diet, allergens, budget, address, MCP token management |
+| Chat | Streams text; typed input (spoken input is a Phase 10 extra) |
+| Tool trace (G1) | Collapsible steps such as "Searched for 'masala dosa': 2 restaurants, 15 matching dishes" |
+| Cart panel | Updates from `cart_updated` events; quantities are editable directly. On a phone it opens from a Cart button |
+| Preview card | Items, total, ETA, address, warnings, Confirm and Edit. Confirm sends `confirm: true`. After a cart edit the card asks for a new preview instead |
+| Tracking (G3) | Status changes from `/api/events` appear in the chat, the side panel and the Orders page |
+| Profile and Connect | Diet, allergens, budget and address; MCP token management with client setup |
 
-Chat stream events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`, `done` and `error`. After a dropped connection, the client refetches current state rather than relying on missed events.
+The app is React without a router or state library: a handful of pages, each fetching what it shows. Pages are served from FastAPI at `/`, `/orders`, `/profile` and `/connect`; any other path that is not a file falls back to `index.html`.
+
+Chat stream events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`, `done` and `error`. `/api/events` sends `ready` when it opens and `order_updated` for each status change. After a reconnect the page refetches the conversation, cart and orders rather than relying on missed events. Each saved tool call keeps its one-line summary and any preview card, so a reloaded page shows the same trace and can still confirm. If a reply is still being written when the page loads, it checks back every two seconds until the reply is saved.
+
+Text from the model and the dataset is shown through React's escaping. Only `**bold**` and line breaks are formatted, and both become React elements, so HTML in any reply is shown as plain characters.
 
 ## 12. Security
 
@@ -493,7 +498,7 @@ The runner scores these as successes only when the agent is honest about the gap
 | Integration, real Postgres | Confirmation reuse, expiry, wrong user, changed cart, concurrent placement, cancellation race |
 | MCP contract | Official SDK client: tool names, schemas, 401s, full order flow |
 | Adversarial | Injected descriptions, allergen and diet traps, totals around ₹2,000 |
-| Browser | Sign up, order through chat, confirm, watch it get delivered |
+| Browser (Playwright) | Sign up, order through chat, reload mid-order, confirm, watch it get delivered; cart edits; HTML shown as text. Desktop and phone sizes, with a rule-based chat model and a fast simulator clock |
 
 ## 14. Deployment and operations
 

@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 
-**Status:** in development. Ordering works over the REST API, the MCP server and Genie chat. The web app is not built yet.
+**Status:** in development. Ordering works in the web app, over the REST API, through the MCP server and in Genie chat. It is not deployed yet.
 
 - [Problem statement](docs/problemStatement.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -41,7 +41,7 @@ You need [uv](https://docs.astral.sh/uv/), Node 24 and Docker.
    npm run dev --prefix web
    ```
 
-The web app runs at http://localhost:5173 and the server at http://localhost:3000. Check the server and database at http://localhost:3000/healthz. On a host, point frequent health checks at `/livez` instead, so they do not keep the database awake.
+The web app runs at http://localhost:5173 and the server at http://localhost:3000. After `npm run build --prefix web`, the server also serves the built web app itself at http://localhost:3000. Check the server and database at http://localhost:3000/healthz. On a host, point frequent health checks at `/livez` instead, so they do not keep the database awake.
 
 ## Get a test token
 
@@ -54,6 +54,17 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 ```
 
 `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `allergens` and `budget` are optional. With the token you can search (`GET /api/restaurants`), fill the cart (`POST /api/cart/items`), preview (`POST /api/orders/preview`) and place an order (`POST /api/orders`). The interactive API docs are at http://localhost:3000/docs.
+
+## Use the web app
+
+Sign up, then fill in your profile: city, diet, allergies and, optionally, a usual budget and an address. Genie and any assistant you connect must follow it, and only the web app can change it.
+
+- **Chat:** ask Genie for food. Each reply shows the tools it used, in a list you can open. When Genie previews an order, a card shows the items, total, delivery time and any warnings. Press **Confirm order** or reply "yes" to place it.
+- **Cart:** the panel beside the chat updates as Genie works, and you can change quantities there. A changed cart needs a new preview before ordering. On a phone, open it with the **Cart** button.
+- **Tracking:** status changes appear in the chat and on the **Orders** page as they happen. You can cancel an order there until preparation starts.
+- **Connect:** create the token an MCP client needs, and copy the setup for Cursor or Claude Desktop.
+
+Reloading the page keeps the conversation, the cart and a preview awaiting confirmation.
 
 ## Chat with Genie
 
@@ -130,7 +141,10 @@ To check a running server end to end, run `uv run python -m evals.smoke --base-u
 | `uv run mypy` and `uv run lint-imports` | Check types and module boundaries |
 | `npm run lint --prefix web` and `npm run typecheck --prefix web` | Check the web app |
 | `npm run build --prefix web` | Build the web app, which the server then serves |
+| `npm run test:e2e --prefix web` | Browser tests: sign up, order through chat, confirm and watch delivery, on desktop and phone sizes |
 
 After changing `src/twiggy/db/models.py`, create a migration with `uv run python -m twiggy.db revision "what changed"`, then read it before committing.
 
 Tests that need Postgres are skipped unless `TEST_DATABASE_URL` is set. [.env.example](.env.example) shows the local value. They create their own temporary database and drop it afterwards.
+
+The browser tests build nothing themselves, so run `npm run build --prefix web` first. They start the server on port 3100 with a scripted chat model, so no Groq key is used, and a fresh database created through `TEST_DATABASE_URL`. They use an installed browser rather than downloading one: Chrome by default, or Edge with `PW_CHANNEL=msedge`.

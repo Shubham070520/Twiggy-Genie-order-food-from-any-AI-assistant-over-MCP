@@ -52,6 +52,9 @@ jobs:
           npm run lint
           npm run typecheck
           npm run build
+      - name: Browser tests, with the demo chat model and the runner's Chrome
+        working-directory: web
+        run: npm run test:e2e
       - name: Build the container and check its health
         run: |
           docker build -t twiggy-genie .

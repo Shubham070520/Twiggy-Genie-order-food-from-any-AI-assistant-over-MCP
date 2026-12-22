@@ -465,3 +465,74 @@ async def test_a_failure_after_placing_still_says_the_order_was_placed(
     await chat(app, token, "did it work?", conversation_id=conversation)
     replayed = [m.get("content") or "" for m in model.calls[-1][0]]
     assert any(c.startswith(f"Your order {order['id']} was placed.") for c in replayed)
+
+
+async def latest(app: FastAPI, token: str) -> dict[str, Any]:
+    async with client(app, token) as api:
+        response = await api.get("/api/conversations/latest")
+    assert response.status_code == 200, response.text
+    found: dict[str, Any] = response.json()
+    return found
+
+
+async def test_a_reloaded_page_gets_the_conversation_back(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    assert await latest(app, token) == {
+        "conversation": None,
+        "replying": False,
+        "chat_available": True,
+    }
+    conversation = await previewed(app, model, token)
+
+    found = await latest(app, token)
+    shown = found["conversation"]
+    assert shown["id"] == conversation
+    assert shown["awaiting_confirmation"] is True
+    user, reply = shown["messages"]
+    assert (user["role"], user["content"]) == ("user", "I'd like this dish")
+    assert [step["name"] for step in reply["trace"]] == ["add_to_cart", "preview_order"]
+    assert reply["trace"][1]["summary"].startswith("Previewed the order: ₹")
+    # The card can be shown again, and confirmed with the button.
+    assert reply["preview"]["stage"] == 1
+    assert reply["preview"]["total"] == FIRST.price
+
+    model.then(use(("place_order", {})), say("Placed!"))
+    await chat(app, token, confirm=True, conversation_id=conversation)
+    shown = (await latest(app, token))["conversation"]
+    assert shown["awaiting_confirmation"] is False
+    assert all(message["preview"] is None for message in shown["messages"])
+
+
+async def test_a_page_reloaded_mid_reply_is_told_to_wait(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    reached, release = asyncio.Event(), asyncio.Event()
+    stream = model.stream
+
+    async def slow(
+        messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AsyncIterator[str | Reply]:
+        reached.set()
+        await release.wait()
+        async for piece in stream(messages, tools):
+            yield piece
+
+    model.stream = slow  # type: ignore[method-assign]
+    model.then(say("Done."))
+    turn = asyncio.create_task(chat(app, token, "hello"))
+    await reached.wait()
+    assert (await latest(app, token))["replying"] is True
+    shown = (await latest(app, token))["conversation"]
+    assert [m["content"] for m in shown["messages"]] == ["hello"]
+    release.set()
+    await turn
+    assert (await latest(app, token))["replying"] is False
+
+
+async def test_another_users_conversation_is_never_shown(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    await previewed(app, model, token)
+    stranger = await eval_token(app)
+    assert (await latest(app, stranger))["conversation"] is None

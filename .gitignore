@@ -9,3 +9,5 @@ dist/
 !.env.example
 *.log
 data/*.zip
+test-results/
+playwright-report/

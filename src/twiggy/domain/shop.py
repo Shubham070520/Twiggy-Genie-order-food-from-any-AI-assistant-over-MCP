@@ -42,6 +42,9 @@ class OrderEvents:
         if changes:
             self.activity.set()
 
+    def subscribers(self, user_id: UUID) -> int:
+        return len(self._queues.get(user_id, ()))
+
     @contextmanager
     def subscribe(self, user_id: UUID) -> Iterator[asyncio.Queue[OrderChange]]:
         queue: asyncio.Queue[OrderChange] = asyncio.Queue(_MAX_WAITING_EVENTS)

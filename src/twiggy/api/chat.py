@@ -14,7 +14,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
 from twiggy.agent.runtime import Event, Genie, TurnInProgress
-from twiggy.api.auth import CallerDep, limiter, limits
+from twiggy.api.auth import CallerDep, ShopDep, limiter, limits
+from twiggy.domain import conversations
+from twiggy.domain.conversations import ConversationView
 
 router = APIRouter(prefix="/api")
 MAX_MESSAGE = 2000
@@ -32,6 +34,12 @@ class ChatRequest(BaseModel):
         if not self.message.strip() and not self.confirm:
             raise ValueError("send a message, or confirm")
         return self
+
+
+class LatestConversation(BaseModel):
+    conversation: ConversationView | None
+    replying: bool = Field(description="A reply is still being written. Ask again shortly.")
+    chat_available: bool
 
 
 def _sse(event: Event | None) -> str:
@@ -67,4 +75,17 @@ async def chat(body: ChatRequest, caller: CallerDep, request: Request) -> Stream
         _stream(genie.run(turn, caller.token)),
         media_type="text/event-stream",
         headers={"cache-control": "no-store", "x-accel-buffering": "no"},
+    )
+
+
+@router.get("/conversations/latest", tags=["chat"])
+async def latest_conversation(
+    caller: CallerDep, shop: ShopDep, request: Request
+) -> LatestConversation:
+    """The most recent conversation, so a reloaded page loses nothing."""
+    genie: Genie | None = request.app.state.genie
+    return LatestConversation(
+        conversation=await conversations.latest_conversation(shop.engine, caller.user_id),
+        replying=genie is not None and genie.is_replying(caller.user_id),
+        chat_available=genie is not None,
     )
