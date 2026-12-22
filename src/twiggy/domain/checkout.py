@@ -64,6 +64,9 @@ class Placement(BaseModel):
     confirmation_id: str | None = Field(
         None, description="A new id, set when the user must confirm once more."
     )
+    reasons: list[str] = Field(
+        default_factory=list[str], description="Why the user must confirm once more."
+    )
     expires_at: datetime | None = None
 
 
@@ -251,6 +254,7 @@ async def place_order(shop: Shop, user_id: UUID, confirmation_id: str) -> Placem
                 "confirm once more, and only then call place_order with the new confirmation id.",
                 confirmation_id=second_id,
                 expires_at=expires_at,
+                reasons=reasons,
             )
         change = await _create_order(connection, shop, user_id, confirmation.id, state)
         await empty_cart(connection, cart_id, state.shopper.stated)

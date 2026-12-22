@@ -31,6 +31,8 @@ class Limits:
     log_in_per_address: Rule = Rule(20, 60)
     log_in_per_account: Rule = Rule(10, 900)
     api_per_user: Rule = Rule(600, 60)
+    # Each chat turn can make several paid model calls.
+    chat_per_user: Rule = Rule(30, 60)
 
 
 class RateLimiter:

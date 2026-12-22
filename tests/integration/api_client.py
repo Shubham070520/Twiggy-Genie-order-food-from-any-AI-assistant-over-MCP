@@ -13,6 +13,7 @@ from mcp import Client
 from mcp.client.client import ConnectMode
 from mcp.client.streamable_http import streamable_http_client
 
+from twiggy.agent.model import ChatModel
 from twiggy.api.limits import Limits
 from twiggy.app import create_app
 from twiggy.config import Settings
@@ -20,11 +21,16 @@ from twiggy.config import Settings
 SITE = "http://twiggy.test"
 
 
-def build_app(database_url: str, limits: Limits | None = None, **settings: Any) -> FastAPI:
-    config = Settings.model_validate(
-        {"database_url": database_url, "public_url": SITE, "app_env": "test", **settings}
-    )
-    return create_app(config, web_dir=Path("missing"), limits=limits)
+def build_app(
+    database_url: str,
+    limits: Limits | None = None,
+    chat_model: ChatModel | None = None,
+    **settings: Any,
+) -> FastAPI:
+    # The developer's .env is not read, so its chat key cannot change what a test sees.
+    values = {"database_url": database_url, "public_url": SITE, "app_env": "test", **settings}
+    config = Settings(_env_file=None, **values)
+    return create_app(config, web_dir=Path("missing"), limits=limits, chat_model=chat_model)
 
 
 @asynccontextmanager

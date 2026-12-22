@@ -308,4 +308,6 @@ class Message(Base):
     role: Mapped[MessageRole] = mapped_column(_one_of(MessageRole, "role"))
     content: Mapped[str]
     tool_trace: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    # Model, token counts and cost for an assistant reply.
+    usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 
-**Status:** in development. Ordering works over the REST API and the MCP server. Genie chat and the web app are not built yet.
+**Status:** in development. Ordering works over the REST API, the MCP server and Genie chat. The web app is not built yet.
 
 - [Problem statement](docs/problemStatement.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -54,6 +54,20 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 ```
 
 `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `allergens` and `budget` are optional. With the token you can search (`GET /api/restaurants`), fill the cart (`POST /api/cart/items`), preview (`POST /api/orders/preview`) and place an order (`POST /api/orders`). The interactive API docs are at http://localhost:3000/docs.
+
+## Chat with Genie
+
+Genie needs `GROQ_API_KEY` and `LLM_MODEL` (a Groq model that supports tool use) in `.env`. It was tested with `openai/gpt-oss-20b`, which suits Groq's free tier. Without them the rest of the server still runs and `/api/chat` returns 503.
+
+`POST /api/chat` runs one turn and streams it as server-sent events. Leave out `conversation_id` to start a new conversation; send the `conversation_id` from the `done` event to continue one.
+
+```sh
+curl -N -X POST http://localhost:3000/api/chat \
+  -H "authorization: Bearer <token>" -H "content-type: application/json" \
+  -d '{"message": "Something spicy and vegetarian under 300"}'
+```
+
+Events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`, `done` and `error`. Genie can preview an order but cannot place it on its own: `place_order` is offered to the model only when its last reply showed a preview and your next message is a plain yes, such as "yes", "ok", "haan" or 👍, or you send `"confirm": true`.
 
 ## Connect an MCP client
 

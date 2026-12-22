@@ -10,7 +10,10 @@ from fastapi import FastAPI, Response
 from starlette.routing import Route
 
 from twiggy import db, simulator
-from twiggy.api import accounts, shopping
+from twiggy.agent.connect import in_process
+from twiggy.agent.model import ChatModel, GroqModel
+from twiggy.agent.runtime import Genie
+from twiggy.api import accounts, chat, shopping
 from twiggy.api.errors import add_error_handlers
 from twiggy.api.limits import BodySizeLimit, Limits, RateLimiter
 from twiggy.api.middleware import RequestContextMiddleware
@@ -30,6 +33,7 @@ def create_app(
     check_database: Callable[[], Awaitable[None]] | None = None,
     web_dir: Path = WEB_DIR,
     limits: Limits | None = None,
+    chat_model: ChatModel | None = None,
 ) -> FastAPI:
     engine = db.create_engine(settings.database_url.get_secret_value())
     shop = Shop(
@@ -43,14 +47,19 @@ def create_app(
     limits = limits or Limits()
     limiter = RateLimiter()
     mcp = MCPEndpoint(shop, limiter, limits)
+    if chat_model is None and settings.chat_enabled:
+        chat_model = GroqModel(settings.groq_api_key.get_secret_value(), settings.llm_model.strip())
+    genie: Genie | None = None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if not settings.chat_enabled:
-            log.warning("OPENROUTER_API_KEY or LLM_MODEL is not set; chat is unavailable")
+        if genie is None:
+            log.warning("GROQ_API_KEY or LLM_MODEL is not set; chat is unavailable")
         simulation = asyncio.create_task(simulator.run(shop))
         async with mcp.running():
             yield
+            if genie is not None:
+                await genie.wait_for_turns()  # Replies in progress still need /mcp.
         simulation.cancel()
         with suppress(asyncio.CancelledError):
             await simulation
@@ -61,6 +70,10 @@ def create_app(
     app.state.settings = settings
     app.state.limits = limits
     app.state.limiter = limiter
+    if chat_model is not None:
+        # Genie calls this app's own /mcp, so it is built once the app exists.
+        genie = Genie(shop, chat_model, in_process(app, settings.public_url))
+    app.state.genie = genie
     app.add_middleware(BodySizeLimit)
     app.add_middleware(RequestContextMiddleware)
     add_error_handlers(app)
@@ -87,6 +100,7 @@ def create_app(
 
     app.include_router(accounts.router)
     app.include_router(shopping.router)
+    app.include_router(chat.router)
     # The endpoint checks its own bearer token, so it works for any MCP client.
     app.router.routes.append(Route("/mcp", mcp, include_in_schema=False))
 

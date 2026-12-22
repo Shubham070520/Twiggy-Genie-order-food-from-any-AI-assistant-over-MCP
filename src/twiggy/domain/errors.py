@@ -171,6 +171,14 @@ def order_not_found() -> Problem:
     )
 
 
+def conversation_not_found() -> Problem:
+    return Problem(
+        code=ErrorCode.NOT_FOUND,
+        message="No such conversation was found for this user.",
+        next_step="Start a new conversation by leaving out conversation_id.",
+    )
+
+
 def cannot_cancel(status: str) -> Problem:
     if status == "CANCELLED":
         return Problem(

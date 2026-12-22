@@ -1,0 +1,151 @@
+"""The chat model behind Genie: Groq in production, a scripted fake in tests.
+
+Groq offers an OpenAI-compatible API, so the OpenAI client is used with Groq's address.
+"""
+
+import json
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import structlog
+from openai import APITimeoutError, AsyncOpenAI, OpenAIError, RateLimitError
+
+log = structlog.get_logger()
+GROQ_URL = "https://api.groq.com/openai/v1"
+TOOL_MISTAKE = "MODEL_TOOL_ERROR"
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: str  # JSON text, as the model wrote it
+
+
+@dataclass
+class Usage:
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+    def add(self, other: "Usage") -> None:
+        self.prompt_tokens = _plus(self.prompt_tokens, other.prompt_tokens)
+        self.completion_tokens = _plus(self.completion_tokens, other.completion_tokens)
+
+
+def _plus(first: int | None, second: int | None) -> int | None:
+    if first is None:
+        return second
+    return first if second is None else first + second
+
+
+@dataclass
+class Reply:
+    """One model step: the text it wrote and the tools it asked for."""
+
+    text: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list[ToolCall])
+    usage: Usage = field(default_factory=Usage)
+
+
+class ModelError(Exception):
+    """The model could not answer. The message is safe to show to the user."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+class ChatModel(Protocol):
+    name: str
+
+    def stream(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AsyncIterator[str | Reply]:
+        """Yields pieces of text as they arrive, then the complete Reply last."""
+        ...
+
+
+class GroqModel:
+    def __init__(self, api_key: str, model: str, timeout_seconds: float = 60) -> None:
+        self.name = model
+        self._client = AsyncOpenAI(
+            api_key=api_key, base_url=GROQ_URL, timeout=timeout_seconds, max_retries=1
+        )
+
+    async def stream(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AsyncIterator[str | Reply]:
+        reply = Reply()
+        calls: dict[int, dict[str, str]] = {}
+        try:
+            # The messages and tools are plain dicts in the documented shape.
+            chunks = await self._client.chat.completions.create(  # type: ignore[call-overload]
+                model=self.name,
+                messages=messages,
+                tools=tools,
+                stream=True,
+                stream_options={"include_usage": True},
+                max_tokens=1500,
+            )
+            async for chunk in chunks:
+                found = _usage(chunk)
+                if found is not None:
+                    reply.usage = found
+                for choice in chunk.choices:
+                    if choice.delta.content:
+                        reply.text += choice.delta.content
+                        yield choice.delta.content
+                    for delta in choice.delta.tool_calls or ():
+                        call = calls.setdefault(delta.index, {"id": "", "name": "", "args": ""})
+                        call["id"] = delta.id or call["id"]
+                        if delta.function:
+                            call["name"] += delta.function.name or ""
+                            call["args"] += delta.function.arguments or ""
+        except APITimeoutError as error:
+            raise ModelError("MODEL_TIMEOUT", "The model took too long to answer.") from error
+        except RateLimitError as error:
+            raise ModelError(
+                "MODEL_RATE_LIMITED", "The model is busy right now. Please try again shortly."
+            ) from error
+        except OpenAIError as error:
+            # Only the error's kind is logged: its message can quote the conversation.
+            code = getattr(error, "code", None)
+            log.error(
+                "model request failed",
+                error=type(error).__name__,
+                status=getattr(error, "status_code", None),
+                code=code,
+            )
+            if code == "tool_use_failed":
+                # Groq rejects a tool call the model wrote badly. Asking again usually works.
+                raise ModelError(
+                    TOOL_MISTAKE, "The model made a mistake calling a tool."
+                ) from error
+            raise ModelError("MODEL_UNAVAILABLE", "The model could not be reached.") from error
+        reply.tool_calls = [
+            ToolCall(call["id"] or f"call_{index}", call["name"], call["args"] or "{}")
+            for index, call in sorted(calls.items())
+        ]
+        yield reply
+
+
+def _usage(chunk: Any) -> Usage | None:
+    """Token counts from the last chunk: the standard field, or Groq's own x_groq field."""
+    if chunk.usage is not None:
+        return Usage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens)
+    groq = (chunk.model_extra or {}).get("x_groq")
+    usage = groq.get("usage") if isinstance(groq, dict) else None
+    if isinstance(usage, dict):
+        return Usage(usage.get("prompt_tokens"), usage.get("completion_tokens"))
+    return None
+
+
+def parse_arguments(text: str) -> dict[str, Any] | None:
+    """The model's arguments as a JSON object, or None if they are not one."""
+    try:
+        value = json.loads(text or "{}")
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None

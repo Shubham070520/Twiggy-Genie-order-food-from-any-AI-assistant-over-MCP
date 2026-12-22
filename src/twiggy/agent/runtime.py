@@ -1,0 +1,528 @@
+"""One Genie turn: the tool loop, the confirmation gate, and the events the web app shows.
+
+Genie reaches the shop only through the MCP tools, with the user's own token. The model never
+decides whether the user agreed to an order: place_order is offered only when the last reply
+showed a preview and the user's message is a plain yes, and the stored confirmation id is used
+whatever id the model sends.
+"""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID
+
+import structlog
+from mcp import Client
+from mcp.types import Tool
+
+from twiggy.agent import prompt
+from twiggy.agent.consent import is_affirmative
+from twiggy.agent.model import (
+    TOOL_MISTAKE,
+    ChatModel,
+    ModelError,
+    Reply,
+    ToolCall,
+    Usage,
+    parse_arguments,
+)
+from twiggy.domain import accounts, cart, conversations
+from twiggy.domain.conversations import StoredMessage, TurnStart
+from twiggy.domain.shop import Shop
+from twiggy.domain.types import MessageRole
+
+log = structlog.get_logger()
+
+Connector = Callable[[str], AbstractAsyncContextManager[Client]]
+
+MAX_STEPS = 8
+RESULT_LIMIT = 16_000  # Characters of one tool result kept for the model.
+DETAILED_TURNS = 3  # Earlier replies are replayed as text only.
+HEARTBEAT_SECONDS = 15
+CART_TOOLS = frozenset({"add_to_cart", "update_cart_item"})
+
+STEP_LIMIT_TEXT = (
+    "I've taken several steps without finishing, so I've stopped to check with you. "
+    "The cart shows where things stand. How would you like to continue?"
+)
+EMPTY_REPLY_TEXT = "Sorry, I didn't catch that. Could you say it another way?"
+REPLY_NUDGE = "Reply to the user now, in a sentence or two, based on the tool results above."
+
+
+@dataclass(frozen=True)
+class Event:
+    type: str
+    data: dict[str, Any]
+
+
+class TurnInProgress(Exception):
+    """The user already has a reply being written. Turns never overlap."""
+
+
+@dataclass(frozen=True)
+class Turn:
+    user_id: UUID
+    started: TurnStart
+    message: str
+    consented: bool
+
+
+@dataclass
+class _Gate:
+    """What may be ordered in this turn."""
+
+    pending: str | None
+    can_place: bool
+    latest_preview: str | None = None
+    placed_order: str | None = None
+
+
+@dataclass
+class _Result:
+    text: str
+    is_error: bool
+    structured: dict[str, Any] | None = None
+    code: str | None = None
+
+
+def _problem(code: str, message: str, next_step: str) -> _Result:
+    body = {"code": code, "message": message, "next_step": next_step}
+    return _Result(json.dumps(body), True, None, code)
+
+
+@dataclass
+class _Record:
+    """The trace of one turn, saved with the reply."""
+
+    steps: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    usage: Usage = field(default_factory=Usage)
+    tool_calls: int = 0
+
+
+class Genie:
+    def __init__(
+        self, shop: Shop, model: ChatModel, connect: Connector, max_steps: int = MAX_STEPS
+    ) -> None:
+        self._shop = shop
+        self._model = model
+        self._connect = connect
+        self._max_steps = max_steps
+        self._busy: set[UUID] = set()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    async def start(
+        self, user_id: UUID, conversation_id: UUID | None, message: str, confirm: bool
+    ) -> Turn:
+        """Saves the user's message and decides whether it confirms the pending preview."""
+        if user_id in self._busy:
+            raise TurnInProgress
+        self._busy.add(user_id)
+        try:
+            started = await conversations.start_turn(
+                self._shop.engine, user_id, conversation_id, message
+            )
+            if started.is_new:
+                await cart.forget_stated_constraints(self._shop.engine, user_id)
+        except BaseException:
+            self._busy.discard(user_id)
+            raise
+        consented = started.pending_confirmation_id is not None and (
+            confirm or is_affirmative(message)
+        )
+        return Turn(user_id, started, message, consented)
+
+    def run(self, turn: Turn, token: str) -> AsyncIterator[Event | None]:
+        """Events for the turn; None means nothing new for a while, so send a heartbeat.
+
+        The turn runs in its own task, so it finishes and is saved even if the reader leaves.
+        """
+        queue: asyncio.Queue[Event | None] = asyncio.Queue()
+        task = asyncio.create_task(self._run(turn, token, queue.put_nowait))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return self._drain(queue, task)
+
+    async def wait_for_turns(self) -> None:
+        """For tests and shutdown: lets running turns finish."""
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    @staticmethod
+    async def _drain(
+        queue: asyncio.Queue[Event | None], task: asyncio.Task[None]
+    ) -> AsyncIterator[Event | None]:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+            except TimeoutError:
+                if task.done() and queue.empty():
+                    return
+                yield None
+                continue
+            if event is None:
+                return
+            yield event
+
+    async def _run(self, turn: Turn, token: str, emit: Callable[[Event | None], None]) -> None:
+        started = turn.started
+        gate = _Gate(started.pending_confirmation_id, turn.consented)
+        record = _Record()
+        text = ""
+        failure: Exception | None = None
+        try:
+            async with self._connect(token) as client:
+                # Caught in here, because the MCP client wraps anything that leaves its block.
+                try:
+                    text = await self._loop(turn, client, gate, record, emit)
+                except Exception as error:
+                    failure = error
+        except Exception as error:
+            failure = failure or error
+        if failure is not None:
+            if isinstance(failure, ModelError):
+                code, message = failure.code, failure.message
+            else:
+                log.error("chat turn failed", error=type(failure).__name__, exc_info=failure)
+                code = "INTERNAL_ERROR"
+                message = "Something went wrong. Your cart is as shown; please try again."
+            emit(Event("error", {"code": code, "message": message}))
+            # What the tools did still stands, and the most important part is said first.
+            done_so_far = (
+                f"Your order {gate.placed_order} was placed. " if gate.placed_order else ""
+            )
+            text = f"{done_so_far}Sorry, I couldn't finish my reply. {message}"
+            emit(Event("text_delta", {"text": text}))
+        try:
+            usage = {
+                "model": self._model.name,
+                "prompt_tokens": record.usage.prompt_tokens,
+                "completion_tokens": record.usage.completion_tokens,
+                "steps": len(record.steps),
+                "tool_calls": record.tool_calls,
+            }
+            message_id = await conversations.finish_turn(
+                self._shop.engine,
+                started.conversation_id,
+                text,
+                record.steps,
+                usage,
+                gate.latest_preview,
+            )
+            emit(
+                Event(
+                    "done",
+                    {
+                        "conversation_id": str(started.conversation_id),
+                        "message_id": message_id,
+                        "awaiting_confirmation": gate.latest_preview is not None,
+                        "usage": usage,
+                    },
+                )
+            )
+        except Exception as error:
+            log.exception("could not save the chat turn", error=type(error).__name__)
+            emit(Event("error", {"code": "INTERNAL_ERROR", "message": "The reply was not saved."}))
+        finally:
+            self._busy.discard(turn.user_id)
+            emit(None)
+
+    async def _loop(
+        self,
+        turn: Turn,
+        client: Client,
+        gate: _Gate,
+        record: _Record,
+        emit: Callable[[Event | None], None],
+    ) -> str:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        current_cart = await _structured(client, "view_cart", {})
+        profile = (await accounts.get_account(self._shop.engine, turn.user_id)).profile
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": prompt.SYSTEM},
+            *_replay(turn.started.history),
+            {
+                "role": "system",
+                "content": prompt.context(
+                    profile, current_cart, gate.can_place, is_affirmative(turn.message)
+                ),
+            },
+            {"role": "user", "content": turn.message},
+        ]
+
+        nudged = False
+        for _ in range(self._max_steps):
+            reply = await self._ask(messages, _specs(tools, gate.can_place), emit)
+            record.usage.add(reply.usage)
+            step: dict[str, Any] = {"text": reply.text, "calls": []}
+            record.steps.append(step)
+            if not reply.tool_calls:
+                if reply.text.strip():
+                    return reply.text
+                if not nudged and record.tool_calls:
+                    # Some models stop after a tool call without saying anything. Ask once.
+                    nudged = True
+                    messages.append({"role": "system", "content": REPLY_NUDGE})
+                    continue
+                emit(Event("text_delta", {"text": EMPTY_REPLY_TEXT}))
+                return EMPTY_REPLY_TEXT
+
+            messages.append(_assistant_message(reply.text, reply.tool_calls))
+            # One at a time, in order, even if the model asked for several at once.
+            for call in reply.tool_calls:
+                record.tool_calls += 1
+                result, ends_turn = await self._execute(client, tools, call, gate, emit)
+                step["calls"].append(
+                    {
+                        "id": call.id,
+                        "name": call.name,
+                        "arguments": call.arguments,
+                        "result": result.text[:RESULT_LIMIT],
+                        "is_error": result.is_error,
+                    }
+                )
+                messages.append(
+                    {"role": "tool", "tool_call_id": call.id, "content": result.text[:RESULT_LIMIT]}
+                )
+                if ends_turn is not None:
+                    # A second confirmation must reach the user before anything else happens.
+                    emit(Event("text_delta", {"text": ends_turn}))
+                    return ends_turn
+
+        emit(Event("text_delta", {"text": STEP_LIMIT_TEXT}))
+        return STEP_LIMIT_TEXT
+
+    async def _ask(
+        self,
+        messages: list[dict[str, Any]],
+        specs: list[dict[str, Any]],
+        emit: Callable[[Event | None], None],
+    ) -> Reply:
+        for attempt in (1, 2):
+            reply: Reply | None = None
+            wrote = False
+            try:
+                async for piece in self._model.stream(messages, specs):
+                    if isinstance(piece, Reply):
+                        reply = piece
+                    else:
+                        wrote = True
+                        emit(Event("text_delta", {"text": piece}))
+            except ModelError as error:
+                if error.code == TOOL_MISTAKE and attempt == 1 and not wrote:
+                    continue  # Nothing reached the user yet, so ask once more.
+                raise
+            if reply is None:
+                raise ModelError("MODEL_UNAVAILABLE", "The model gave no answer.")
+            return reply
+        raise AssertionError("unreachable")
+
+    async def _execute(
+        self,
+        client: Client,
+        tools: dict[str, Tool],
+        call: ToolCall,
+        gate: _Gate,
+        emit: Callable[[Event | None], None],
+    ) -> tuple[_Result, str | None]:
+        """Runs one tool call. Returns its result, and text that ends the turn, if any."""
+        arguments = parse_arguments(call.arguments)
+        emit(Event("tool_start", {"id": call.id, "name": call.name, "arguments": arguments or {}}))
+        if arguments is None:
+            result = _problem(
+                "INVALID_INPUT",
+                "The arguments were not a JSON object.",
+                "Call the tool again with valid JSON arguments.",
+            )
+        elif call.name == "place_order":
+            if not gate.can_place or gate.pending is None:
+                result = _problem(
+                    "CONFIRMATION_REQUIRED",
+                    "The user has not confirmed a preview in this message, so nothing was ordered.",
+                    "Call preview_order, show the preview, and wait for the user to confirm.",
+                )
+            else:
+                gate.can_place = False  # One placement per yes.
+                # The stored id is used whatever the model sent.
+                result = await _call(client, "place_order", {"confirmation_id": gate.pending})
+        elif call.name not in tools:
+            result = _problem(
+                "UNKNOWN_TOOL", "There is no tool with that name.", "Use one of the listed tools."
+            )
+        else:
+            result = await _call(client, call.name, arguments)
+
+        ends_turn = None
+        if not result.is_error and result.structured is not None:
+            ends_turn = await self._after(client, call.name, result.structured, gate, emit)
+        emit(
+            Event(
+                "tool_result",
+                {
+                    "id": call.id,
+                    "name": call.name,
+                    "ok": not result.is_error,
+                    "code": result.code,
+                    "summary": summarize(call.name, arguments or {}, result),
+                },
+            )
+        )
+        return result, ends_turn
+
+    async def _after(
+        self,
+        client: Client,
+        name: str,
+        output: dict[str, Any],
+        gate: _Gate,
+        emit: Callable[[Event | None], None],
+    ) -> str | None:
+        if name in CART_TOOLS:
+            gate.latest_preview = None  # Any cart change needs a new preview.
+            emit(Event("cart_updated", {"cart": output}))
+        elif name == "preview_order":
+            gate.latest_preview = output["confirmation_id"]
+            emit(Event("preview", {"stage": 1, **output}))
+        elif name == "place_order":
+            gate.latest_preview = None
+            if output["status"] == "confirmation_required":
+                gate.latest_preview = output["confirmation_id"]
+                latest = await _structured(client, "view_cart", {})
+                emit(Event("preview", {"stage": 2, **output, "cart": latest}))
+                reasons = " ".join(output.get("reasons") or [])
+                return (
+                    f"Before I place it, please confirm once more. {reasons} "
+                    "Reply yes to place it, or tell me what to change."
+                )
+            gate.placed_order = (output.get("order") or {}).get("id")
+            emit(Event("cart_updated", {"cart": await _structured(client, "view_cart", {})}))
+        return None
+
+
+async def _call(client: Client, name: str, arguments: dict[str, Any]) -> _Result:
+    result = await client.call_tool(name, arguments)
+    text = "".join(getattr(block, "text", "") for block in result.content)
+    if result.is_error:
+        try:
+            code = json.loads(text).get("code")
+        except (json.JSONDecodeError, AttributeError):
+            code = None
+        return _Result(text, True, None, code if isinstance(code, str) else None)
+    structured = result.structured_content
+    if isinstance(structured, dict):
+        return _Result(json.dumps(structured, ensure_ascii=False), False, structured)
+    return _Result(text, False, None)
+
+
+async def _structured(
+    client: Client, name: str, arguments: dict[str, Any]
+) -> dict[str, Any] | None:
+    result = await _call(client, name, arguments)
+    return result.structured
+
+
+def _specs(tools: dict[str, Tool], can_place: bool) -> list[dict[str, Any]]:
+    specs = []
+    for tool in tools.values():
+        if tool.name == "place_order":
+            if not can_place:
+                continue  # Withheld until the user confirms a preview.
+            specs.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "place_order",
+                        "description": "Place the order the user just confirmed. It takes no "
+                        "arguments: the app supplies the confirmation.",
+                        "parameters": {"type": "object", "properties": {}},
+                    },
+                }
+            )
+            continue
+        specs.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "parameters": tool.input_schema,
+                },
+            }
+        )
+    return specs
+
+
+def _assistant_message(text: str, calls: list[ToolCall]) -> dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": text or None,
+        "tool_calls": [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": call.arguments},
+            }
+            for call in calls
+        ],
+    }
+
+
+def _replay(history: list[StoredMessage]) -> list[dict[str, Any]]:
+    """Earlier turns for the model. Recent ones keep their tool calls, so it can refer back."""
+    replies = [i for i, message in enumerate(history) if message.role == MessageRole.ASSISTANT]
+    detailed = set(replies[-DETAILED_TURNS:])
+    messages: list[dict[str, Any]] = []
+    for index, message in enumerate(history):
+        if message.role == MessageRole.USER:
+            messages.append({"role": "user", "content": message.content})
+            continue
+        if index in detailed:
+            for step in message.tool_trace or []:
+                calls = step.get("calls") or []
+                if not calls:
+                    continue
+                messages.append(
+                    _assistant_message(
+                        step.get("text", ""),
+                        [ToolCall(c["id"], c["name"], c["arguments"]) for c in calls],
+                    )
+                )
+                messages += [
+                    {"role": "tool", "tool_call_id": c["id"], "content": c["result"]} for c in calls
+                ]
+        messages.append({"role": "assistant", "content": message.content})
+    return messages
+
+
+def summarize(name: str, arguments: dict[str, Any], result: _Result) -> str:
+    """One readable line for the tool trace in the web app."""
+    if result.is_error:
+        try:
+            return str(json.loads(result.text).get("message", "The call failed."))
+        except (json.JSONDecodeError, AttributeError):
+            return "The call failed."
+    output = result.structured or {}
+    if name == "search_restaurants":
+        dishes = sum(r.get("matching_count", 0) for r in output.get("restaurants", []))
+        found = f"{len(output.get('restaurants', []))} restaurants, {dishes} matching dishes"
+        query = arguments.get("query")
+        return f"Searched for {query!r}: {found}" if query else f"Searched: {found}"
+    if name == "get_menu":
+        restaurant = output.get("restaurant") or {}
+        return f"Read the menu of {restaurant.get('name', 'a restaurant')}"
+    if name in CART_TOOLS or name == "view_cart":
+        items = sum(item.get("quantity", 0) for item in output.get("items", []))
+        return f"Cart: {items} items, ₹{output.get('total', 0)}"
+    if name == "preview_order":
+        return f"Previewed the order: ₹{output.get('total')}, about {output.get('eta_minutes')} min"
+    if name == "place_order":
+        if output.get("status") == "placed":
+            return f"Placed order {(output.get('order') or {}).get('id', '')}"
+        return "Needs one more confirmation"
+    if name == "track_order":
+        return f"Order status: {(output.get('order') or {}).get('status')}"
+    if name == "cancel_order":
+        return "Cancelled the order"
+    return f"Ran {name}"

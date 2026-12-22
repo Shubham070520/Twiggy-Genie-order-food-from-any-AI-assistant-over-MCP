@@ -60,15 +60,15 @@ def test_cfg_03_rejects_an_unusable_threshold(load, value: str) -> None:  # type
         load(HIGH_VALUE_THRESHOLD=value)
 
 
-def test_cfg_04_starts_without_an_openrouter_key(load) -> None:  # type: ignore[no-untyped-def]
+def test_cfg_04_starts_without_a_groq_key(load) -> None:  # type: ignore[no-untyped-def]
     assert not load().chat_enabled
-    assert not load(OPENROUTER_API_KEY="", LLM_MODEL="some/model").chat_enabled
-    assert not load(OPENROUTER_API_KEY="key", LLM_MODEL="").chat_enabled
-    assert load(OPENROUTER_API_KEY="key", LLM_MODEL="some/model").chat_enabled
+    assert not load(GROQ_API_KEY="", LLM_MODEL="some/model").chat_enabled
+    assert not load(GROQ_API_KEY="key", LLM_MODEL="").chat_enabled
+    assert load(GROQ_API_KEY="key", LLM_MODEL="some/model").chat_enabled
 
 
 def test_secrets_are_hidden_when_settings_are_printed(load) -> None:  # type: ignore[no-untyped-def]
-    settings = load(OPENROUTER_API_KEY="k3y-value")
-    assert settings.openrouter_api_key == SecretStr("k3y-value")
+    settings = load(GROQ_API_KEY="k3y-value")
+    assert settings.groq_api_key == SecretStr("k3y-value")
     assert "s3cret" not in repr(settings)
     assert "k3y-value" not in repr(settings)

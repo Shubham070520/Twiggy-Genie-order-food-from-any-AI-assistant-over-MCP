@@ -124,11 +124,12 @@ def over_limits(state: CartState) -> list[str]:
     warnings = []
     if limits.max_total is not None and state.total > limits.max_total:
         warnings.append(
-            f"The total of ₹{state.total} is over the ₹{limits.max_total} limit the user stated."
+            f"The total of ₹{state.total} is over the ₹{limits.max_total} limit "
+            "set in this conversation."
         )
     if limits.budget is not None and state.total > limits.budget:
         warnings.append(
-            f"The total of ₹{state.total} is over the user's usual budget of ₹{limits.budget}."
+            f"The total of ₹{state.total} is over the usual budget of ₹{limits.budget}."
         )
     return warnings
 
@@ -382,6 +383,16 @@ async def update_cart_item(
             await _set_quantity(connection, cart_id, dish_id, quantity)
         await _save(connection, cart_id, restaurant_id, state.shopper.stated)
         return cart_view(await load_cart(connection, user_id), speed_kmph)
+
+
+async def forget_stated_constraints(engine: AsyncEngine, user_id: UUID) -> None:
+    """For a new conversation: limits said in the old one no longer apply. The items stay."""
+    async with engine.begin() as connection:
+        cart_id = await lock_cart(connection, user_id)
+        state = await load_cart(connection, user_id)
+        if state.shopper.stated != StatedConstraints():
+            restaurant_id = state.restaurant.id if state.restaurant else None
+            await _save(connection, cart_id, restaurant_id, StatedConstraints())
 
 
 async def clear_cart(engine: AsyncEngine, user_id: UUID, *, speed_kmph: float) -> CartView:

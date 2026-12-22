@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     database_url: Annotated[SecretStr, AfterValidator(_postgres_url)]
     public_url: Annotated[str, AfterValidator(_web_url)]
 
-    openrouter_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
     llm_model: str = ""
 
     confirmation_ttl_seconds: PositiveInt = 600
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     @property
     def chat_enabled(self) -> bool:
         """Chat needs a key and a model. The API and MCP server run without them."""
-        return bool(self.openrouter_api_key.get_secret_value().strip() and self.llm_model.strip())
+        return bool(self.groq_api_key.get_secret_value().strip() and self.llm_model.strip())
 
 
 _EXPECTED = {

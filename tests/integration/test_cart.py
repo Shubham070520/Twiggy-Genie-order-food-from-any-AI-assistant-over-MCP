@@ -298,7 +298,9 @@ async def test_limits_warn_but_do_not_block(engine: AsyncEngine) -> None:
     assert within.warnings == []
     over = await change(engine, user, FIRST.id, 2)
     assert over.problems == []
-    assert ["limit the user stated" in over.warnings[0], "budget" in over.warnings[1]] == [True] * 2
+    assert ["limit set in this conversation" in over.warnings[0], "budget" in over.warnings[1]] == [
+        True
+    ] * 2
 
 
 async def test_srch_17_a_slower_dish_raises_the_eta(engine: AsyncEngine, user: UUID) -> None:

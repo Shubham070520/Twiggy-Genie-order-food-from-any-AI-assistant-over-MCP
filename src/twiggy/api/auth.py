@@ -3,7 +3,7 @@
 The user id always comes from the token. No route accepts one as input.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -27,6 +27,8 @@ class Caller:
     user_id: UUID
     kind: TokenKind
     by_cookie: bool
+    # The raw token, so Genie can call /mcp as this user. Never logged or returned.
+    token: str = field(repr=False)
 
 
 def shop(request: Request) -> Shop:
@@ -80,7 +82,8 @@ async def caller(request: Request) -> Caller:
         scheme, _, raw = header.partition(" ")
         if scheme.lower() != "bearer" or not raw.strip():
             raise _unauthenticated()
-        found = await accounts.authenticate(shop(request).engine, raw.strip())
+        raw = raw.strip()
+        found = await accounts.authenticate(shop(request).engine, raw)
         by_cookie = False
     else:
         raw = request.cookies.get(COOKIE, "")
@@ -93,7 +96,7 @@ async def caller(request: Request) -> Caller:
     if by_cookie and request.method not in _SAFE_METHODS and not origin_allowed(request, True):
         raise HTTPException(403, "This request did not come from the Twiggy web app.")
     limiter(request).hit(f"user:{found[0]}", limits(request).api_per_user)
-    return Caller(found[0], found[1], by_cookie)
+    return Caller(found[0], found[1], by_cookie, raw)
 
 
 async def web_session(found: Annotated[Caller, Depends(caller)]) -> Caller:

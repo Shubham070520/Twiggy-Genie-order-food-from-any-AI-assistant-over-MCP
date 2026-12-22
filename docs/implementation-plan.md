@@ -49,7 +49,7 @@ flowchart LR
 |---|---|
 | Postgres | Neon in production; a separate Neon branch or local Docker for tests |
 | Host | An always-on plan on Railway, Render or Fly.io |
-| Model on OpenRouter | Any model that supports tools; needed by Phase 6 |
+| Model on Groq | Any model that supports tool use; needed by Phase 6 |
 
 You will need to create these accounts and enter the secrets yourself.
 
@@ -221,16 +221,16 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Connect to OpenRouter through the OpenAI client, with the model chosen by `LLM_MODEL`.
-- [ ] Confirm that the chosen model streams tool calls, and that OpenRouter reports token usage and cost.
-- [ ] Connect to `/mcp` with a short-lived token for the current user.
-- [ ] Write the prompt: ask-or-act rules, honesty about missing dishes, and tool results treated as data.
-- [ ] Run the tool loop with a limit of 8 steps, saving messages, trace and token usage.
-- [ ] Build the confirmation gate: affirmative detection, withheld `place_order`, stored id, and clearing on cart changes.
-- [ ] Supply the current cart each turn to support edits and swaps.
-- [ ] When the user starts a new conversation, clear constraints stated in the old one. The app does this, not the model.
-- [ ] Stream `POST /api/chat` using the events in Arch 11. Accept bearer tokens too, so the eval script can use eval users.
-- [ ] Handle model timeouts and rate limits with a clear message and no lost state.
+- [x] Connect to Groq through the OpenAI client, with the model chosen by `LLM_MODEL`.
+- [x] Confirm that the chosen model streams tool calls, and that Groq reports token usage.
+- [x] Connect to `/mcp` with the current user's token.
+- [x] Write the prompt: ask-or-act rules, honesty about missing dishes, and tool results treated as data.
+- [x] Run the tool loop with a limit of 8 steps, saving messages, trace and token usage.
+- [x] Build the confirmation gate: affirmative detection, withheld `place_order`, stored id, and clearing on cart changes.
+- [x] Supply the current cart each turn to support edits and swaps.
+- [x] When the user starts a new conversation, clear constraints stated in the old one. The app does this, not the model.
+- [x] Stream `POST /api/chat` using the events in Arch 11. Accept bearer tokens too, so the eval script can use eval users.
+- [x] Handle model timeouts and rate limits with a clear message and no lost state.
 
 **Tests**
 
@@ -240,7 +240,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] These conversations work against the real model:
+- [x] These conversations work against the real model (`openai/gpt-oss-20b` on Groq):
   - a simple order, from request to confirmation
   - "make it two" with a cart, and again without one
   - swapping a dish for something less spicy
@@ -340,8 +340,8 @@ Bonus points require a feature to work live, so one finished feature is worth mo
 | Risk | Early action |
 |---|---|
 | The host sleeps or has a slow cold start | Choose an always-on plan in Phase 0 |
-| Free OpenRouter models limit eval runs, and some may keep prompts | Check limits and data policy before Phase 6; run intents one at a time with retries |
-| The model calls tools unreliably | Compare OpenRouter models in Phase 8 by changing `LLM_MODEL` |
+| Groq's free tier limits requests and tokens per minute, which can slow eval runs | Check limits and data policy before Phase 6; run intents one at a time with retries |
+| The model calls tools unreliably | Compare Groq models in Phase 8 by changing `LLM_MODEL` |
 | Graders handle budget traps differently from our second confirmation | Return a clear status and message, and explain the behaviour in the README |
 | Claude Desktop setup differs from the documentation | Test a real client in Phase 5, not at submission |
 | Production is reseeded by mistake | The seed only upserts catalogue data and never touches users or orders |

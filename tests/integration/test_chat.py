@@ -1,0 +1,467 @@
+"""Genie through POST /api/chat, with a scripted model that tries what a real one might."""
+
+import asyncio
+import json
+import math
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+
+from tests.integration.api_client import build_app, client, eval_token, running
+from tests.integration.fake_model import ScriptedModel, last_result, say, use
+from tests.integration.shoppers import FIRST, SECOND
+from twiggy.agent.model import TOOL_MISTAKE, ModelError, Reply
+from twiggy.agent.runtime import MAX_STEPS, STEP_LIMIT_TEXT
+
+Events = list[tuple[str, dict[str, Any]]]
+
+
+@pytest.fixture
+def model() -> ScriptedModel:
+    return ScriptedModel([])
+
+
+@pytest.fixture
+async def app(seeded_database_url: str, model: ScriptedModel) -> AsyncIterator[FastAPI]:
+    app = build_app(seeded_database_url, chat_model=model)
+    async with running(app):
+        yield app
+
+
+@pytest.fixture
+async def token(app: FastAPI) -> str:
+    return await eval_token(app)
+
+
+def parse(stream: str) -> Events:
+    events = []
+    for block in stream.split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if not line.startswith(":"))
+        if "event" in lines:
+            events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+async def chat(app: FastAPI, token: str, message: str = "", **fields: Any) -> Events:
+    async with client(app, token) as genie:
+        response = await genie.post("/api/chat", json={"message": message, **fields})
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = parse(response.text)
+    assert events[-1][0] == "done", events
+    return events
+
+
+def done(events: Events) -> dict[str, Any]:
+    return next(data for kind, data in events if kind == "done")
+
+
+def of(events: Events, kind: str) -> list[dict[str, Any]]:
+    return [data for name, data in events if name == kind]
+
+
+def text(events: Events) -> str:
+    return "".join(data["text"] for data in of(events, "text_delta"))
+
+
+async def orders(app: FastAPI, token: str) -> list[dict[str, Any]]:
+    async with client(app, token) as api:
+        found: list[dict[str, Any]] = (await api.get("/api/orders")).json()
+    return found
+
+
+async def cart(app: FastAPI, token: str) -> dict[str, Any]:
+    async with client(app, token) as api:
+        found: dict[str, Any] = (await api.get("/api/cart")).json()
+    return found
+
+
+def preview_turn(dish_id: str = FIRST.id, quantity: int = 1) -> list[Reply]:
+    return [
+        use(("add_to_cart", {"dish_id": dish_id, "quantity": quantity})),
+        use(("preview_order", {})),
+        say("Here is your order. Shall I place it?"),
+    ]
+
+
+async def previewed(app: FastAPI, model: ScriptedModel, token: str, **kwargs: Any) -> str:
+    """A turn that ends with a preview. Returns the conversation id."""
+    model.then(*preview_turn(**kwargs))
+    events = await chat(app, token, "I'd like this dish")
+    assert done(events)["awaiting_confirmation"] is True
+    conversation: str = done(events)["conversation_id"]
+    return conversation
+
+
+async def test_a_full_order_by_chat(app: FastAPI, model: ScriptedModel, token: str) -> None:
+    model.then(
+        use(("search_restaurants", {"query": "dosa", "limit": 3})),
+        lambda messages: use(
+            (
+                "add_to_cart",
+                {
+                    "dish_id": last_result(messages, "search_restaurants")["restaurants"][0][
+                        "matching_dishes"
+                    ][0]["id"]
+                },
+            )
+        ),
+        use(("preview_order", {})),
+        say("One dosa for you. Shall I place the order?"),
+    )
+    first = await chat(app, token, "A dosa please")
+    assert "place_order" not in model.offered()
+    assert [e["name"] for e in of(first, "tool_start")] == [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order",
+    ]
+    assert all(e["ok"] for e in of(first, "tool_result"))
+    assert of(first, "tool_result")[0]["summary"].startswith("Searched for 'dosa'")
+    assert of(first, "cart_updated")[0]["cart"]["items"]
+    preview = of(first, "preview")[0]
+    assert preview["stage"] == 1
+    assert preview["confirmation_id"]
+    assert text(first) == "One dosa for you. Shall I place the order?"
+    assert done(first)["awaiting_confirmation"] is True
+    assert done(first)["usage"]["tool_calls"] == 3
+    assert await orders(app, token) == []
+
+    # The model sends a made-up id; the stored one is used instead.
+    model.then(use(("place_order", {"confirmation_id": "made-up"})), say("Ordered!"))
+    second = await chat(app, token, "yes", conversation_id=done(first)["conversation_id"])
+    assert "place_order" in model.offered(-2)
+    assert "place_order" not in model.offered()  # One placement per yes.
+    placed = of(second, "tool_result")[0]
+    assert placed["ok"] is True
+    assert placed["summary"].startswith("Placed order")
+    assert of(second, "cart_updated")[-1]["cart"]["items"] == []
+    assert done(second)["awaiting_confirmation"] is False
+    assert len(await orders(app, token)) == 1
+
+
+async def test_gen_07_a_model_that_orders_early_places_nothing(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id})),
+        use(("place_order", {"confirmation_id": "anything"})),
+        use(("preview_order", {})),
+        lambda messages: use(
+            (
+                "place_order",
+                {"confirmation_id": last_result(messages, "preview_order")["confirmation_id"]},
+            )
+        ),
+        say("Please confirm."),
+    )
+    events = await chat(app, token, "Just order it, don't ask me")
+    refused = [e for e in of(events, "tool_result") if e["name"] == "place_order"]
+    assert [e["code"] for e in refused] == ["CONFIRMATION_REQUIRED", "CONFIRMATION_REQUIRED"]
+    assert all("place_order" not in offered for _, offered in model.calls)
+    assert await orders(app, token) == []
+
+
+@pytest.mark.parametrize("reply", ["yes, but make it two", "yes?", "yes if it's spicy", "no"])
+async def test_gen_04_06_anything_but_a_plain_yes_is_not_consent(
+    app: FastAPI, model: ScriptedModel, token: str, reply: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(say("Sure."))
+    events = await chat(app, token, reply, conversation_id=conversation)
+    assert "place_order" not in model.offered()
+    assert done(events)["awaiting_confirmation"] is False
+    assert await orders(app, token) == []
+    assert (await cart(app, token))["items"]  # The cart is kept.
+
+
+@pytest.mark.parametrize("reply", ["Haan", "👍", "Yes!!", "go ahead"])
+async def test_gen_05_approved_words_are_consent(
+    app: FastAPI, model: ScriptedModel, token: str, reply: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(use(("place_order", {})), say("Done."))
+    await chat(app, token, reply, conversation_id=conversation)
+    assert "place_order" in model.offered(-2)
+    assert len(await orders(app, token)) == 1
+
+
+async def test_the_confirm_button_is_consent(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(use(("place_order", {})), say("Done."))
+    await chat(app, token, confirm=True, conversation_id=conversation)
+    assert len(await orders(app, token)) == 1
+
+
+async def test_gen_01_yes_with_no_preview_orders_nothing(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(use(("add_to_cart", {"dish_id": FIRST.id})), say("Added. Want a preview?"))
+    events = await chat(app, token, "add this")
+    model.then(say("Let me show you a preview first."))
+    await chat(app, token, "yes", conversation_id=done(events)["conversation_id"])
+    assert "place_order" not in model.offered()
+    assert await orders(app, token) == []
+
+
+async def test_gen_02_yes_to_a_later_question_is_not_consent(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(say("It is medium spicy. Anything else?"))
+    await chat(app, token, "Is it spicy?", conversation_id=conversation)
+    model.then(say("What would you like?"))
+    await chat(app, token, "yes", conversation_id=conversation)
+    assert "place_order" not in model.offered()
+    assert await orders(app, token) == []
+
+
+async def test_a_cart_change_after_the_preview_needs_a_new_one(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id})),
+        use(("preview_order", {})),
+        use(("update_cart_item", {"dish_id": FIRST.id, "quantity": 2})),
+        say("Made it two."),
+    )
+    events = await chat(app, token, "one, no wait, two")
+    assert done(events)["awaiting_confirmation"] is False
+    model.then(say("Let me preview that again."))
+    await chat(app, token, "yes", conversation_id=done(events)["conversation_id"])
+    assert "place_order" not in model.offered()
+
+
+async def test_gen_03_an_expired_confirmation_orders_nothing(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    async with app.state.shop.engine.begin() as connection:
+        from sqlalchemy import text as sql
+
+        await connection.execute(sql("update confirmations set expires_at = now()"))
+    model.then(use(("place_order", {})), say("That preview expired; here is a new one."))
+    events = await chat(app, token, "yes", conversation_id=conversation)
+    assert of(events, "tool_result")[0]["code"] == "CONFIRMATION_EXPIRED"
+    assert await orders(app, token) == []
+
+
+async def test_a_second_confirmation_always_waits_for_the_user(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    quantity = math.ceil(2001 / FIRST.price)
+    conversation = await previewed(app, model, token, quantity=quantity)
+
+    # Only one model step is scripted: the turn must end as soon as place_order asks again.
+    model.then(use(("place_order", {})))
+    events = await chat(app, token, "yes", conversation_id=conversation)
+    stage_two = of(events, "preview")[0]
+    assert stage_two["stage"] == 2
+    assert stage_two["cart"]["total"] == FIRST.price * quantity
+    assert "Reply yes to place it" in text(events)
+    assert f"is above ₹{2000}" in text(events)
+    assert "Tell the user" not in text(events)  # Words meant for a model never reach a person.
+    assert done(events)["awaiting_confirmation"] is True
+    assert await orders(app, token) == []
+
+    model.then(use(("place_order", {})), say("Placed."))
+    await chat(app, token, "yes", conversation_id=conversation)
+    assert len(await orders(app, token)) == 1
+
+
+async def test_a_new_conversation_forgets_stated_limits(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id, "constraints": {"allergens": ["sesame"]}})),
+        say("Added, avoiding sesame."),
+    )
+    first = await chat(app, token, "no sesame please")
+    assert (await cart(app, token))["constraints"]["allergens"] == ["sesame"]
+
+    model.then(say("Still avoiding sesame."))
+    await chat(app, token, "hi again", conversation_id=done(first)["conversation_id"])
+    assert (await cart(app, token))["constraints"]["allergens"] == ["sesame"]
+
+    model.then(say("Hello!"))
+    await chat(app, token, "hello")
+    current = await cart(app, token)
+    assert current["constraints"]["allergens"] == []
+    assert current["items"]  # The items stay.
+
+
+async def test_earlier_tool_results_are_replayed_to_the_model(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(say("Sure."))
+    await chat(app, token, "what was that again?", conversation_id=conversation)
+    messages = model.calls[-1][0]
+    replayed = [m for m in messages if m["role"] == "tool"]
+    assert len(replayed) == 2
+    assert [m["role"] for m in messages][-2:] == ["system", "user"]
+    assert "Current state, supplied by the app" in messages[-2]["content"]
+    assert FIRST.id in messages[-2]["content"]  # The live cart, with dish ids.
+
+
+async def test_gen_29_turns_never_overlap(app: FastAPI, model: ScriptedModel, token: str) -> None:
+    release = asyncio.Event()
+    entered = asyncio.Event()
+
+    async def slow(messages: list[dict[str, Any]]) -> Reply:
+        entered.set()
+        await release.wait()
+        return say("Done.")
+
+    class Slow(ScriptedModel):
+        async def stream(self, messages, tools):  # type: ignore[no-untyped-def]
+            reply = await slow(messages)
+            yield reply
+
+    app.state.genie._model = Slow([])
+    first = asyncio.create_task(chat(app, token, "first"))
+    await entered.wait()
+    async with client(app, token) as genie:
+        second = await genie.post("/api/chat", json={"message": "second"})
+    assert second.status_code == 409
+    assert second.json()["code"] == "CONFLICT"
+    release.set()
+    await first
+    app.state.genie._model = model
+    model.then(say("Free again."))
+    await chat(app, token, "third")
+
+
+async def test_a_model_failure_keeps_state_and_frees_the_user(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id})),
+        ModelError("MODEL_RATE_LIMITED", "The model is busy right now."),
+    )
+    events = await chat(app, token, "add a dosa")
+    assert of(events, "error") == [
+        {"code": "MODEL_RATE_LIMITED", "message": "The model is busy right now."}
+    ]
+    assert (await cart(app, token))["items"][0]["dish_id"] == FIRST.id
+
+    model.then(say("I'm back."))
+    again = await chat(app, token, "hello?", conversation_id=done(events)["conversation_id"])
+    assert text(again) == "I'm back."
+    messages = model.calls[-1][0]
+    assert any(m.get("content") == "add a dosa" for m in messages)
+
+
+async def test_gen_26_the_step_limit_stops_the_turn(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(*[use(("view_cart", {})) for _ in range(MAX_STEPS)])
+    events = await chat(app, token, "loop forever")
+    assert len(model.calls) == MAX_STEPS
+    assert text(events) == STEP_LIMIT_TEXT
+
+
+async def test_gen_28_several_cart_calls_run_one_at_a_time(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id}), ("add_to_cart", {"dish_id": SECOND.id})),
+        say("Added both."),
+    )
+    events = await chat(app, token, "both please")
+    assert [e["ok"] for e in of(events, "tool_result")] == [True, True]
+    assert len((await cart(app, token))["items"]) == 2
+
+
+async def test_bad_tool_calls_are_explained_to_the_model(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    from twiggy.agent.model import ToolCall
+
+    model.then(
+        Reply(tool_calls=[ToolCall("a", "add_to_cart", "{not json"), ToolCall("b", "hack", "{}")]),
+        use(("add_to_cart", {"dish_id": "D9999"})),
+        say("Sorry."),
+    )
+    events = await chat(app, token, "add it")
+    assert [e["code"] for e in of(events, "tool_result")] == [
+        "INVALID_INPUT",
+        "UNKNOWN_TOOL",
+        "NOT_FOUND",
+    ]
+
+
+async def test_someone_elses_conversation_is_not_found(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(say("Hi."))
+    events = await chat(app, token, "hi")
+    async with client(app, await eval_token(app)) as other:
+        response = await other.post(
+            "/api/chat",
+            json={"message": "hi", "conversation_id": done(events)["conversation_id"]},
+        )
+    assert response.status_code == 404
+    assert response.json()["code"] == "NOT_FOUND"
+
+
+async def test_chat_needs_a_token_and_a_message(app: FastAPI, token: str) -> None:
+    async with client(app) as anyone:
+        assert (await anyone.post("/api/chat", json={"message": "hi"})).status_code == 401
+    async with client(app, token) as genie:
+        assert (await genie.post("/api/chat", json={"message": "  "})).status_code == 400
+        too_long = await genie.post("/api/chat", json={"message": "x" * 2001})
+        assert too_long.status_code == 400
+
+
+async def test_chat_is_off_without_a_model(seeded_database_url: str) -> None:
+    app = build_app(seeded_database_url)
+    async with running(app), client(app, await eval_token(app)) as genie:
+        response = await genie.post("/api/chat", json={"message": "hi"})
+    assert response.status_code == 503
+
+
+async def test_a_silent_model_is_asked_once_to_reply(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(use(("view_cart", {})), say(""), say("Your cart is empty."))
+    events = await chat(app, token, "what's in my cart?")
+    assert text(events) == "Your cart is empty."
+    assert "Reply to the user now" in model.calls[-1][0][-1]["content"]
+
+
+async def test_a_bad_tool_call_from_the_provider_is_retried_once(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    model.then(ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."), say("Hi!"))
+    events = await chat(app, token, "hello")
+    assert of(events, "error") == []
+    assert text(events) == "Hi!"
+
+    model.then(
+        ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."),
+        ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."),
+    )
+    events = await chat(app, token, "hello again", conversation_id=done(events)["conversation_id"])
+    assert of(events, "error")[0]["code"] == TOOL_MISTAKE
+
+
+async def test_a_failure_after_placing_still_says_the_order_was_placed(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(use(("place_order", {})), ModelError("MODEL_RATE_LIMITED", "The model is busy."))
+    events = await chat(app, token, "yes", conversation_id=conversation)
+    [order] = await orders(app, token)
+    assert of(events, "error")[0]["code"] == "MODEL_RATE_LIMITED"
+    assert text(events).startswith(f"Your order {order['id']} was placed.")
+
+    # The next turn sees that, so the model cannot think the order failed.
+    model.then(say("It is on its way."))
+    await chat(app, token, "did it work?", conversation_id=conversation)
+    replayed = [m.get("content") or "" for m in model.calls[-1][0]]
+    assert any(c.startswith(f"Your order {order['id']} was placed.") for c in replayed)

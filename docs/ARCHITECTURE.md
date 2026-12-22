@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 5 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, and the MCP server. Deployment and a check in a real MCP client are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 6 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server and the Genie agent. Deployment, a check in a real MCP client and the real-model conversations of Phase 6 are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -36,7 +36,7 @@ flowchart LR
     end
 
     DB[(Postgres)]
-    LLM[OpenRouter]
+    LLM[Groq]
 
     WEB -->|REST and SSE| REST
     REST -->|chat| AGENT
@@ -73,7 +73,7 @@ Trust boundaries:
 | Validation | Pydantic | One model gives runtime checks, types and MCP JSON Schema |
 | Database | Postgres (Neon) with async SQLAlchemy, psycopg and Alembic | Transactions and row locks are central to safe checkout |
 | Agent | A small tool loop of our own, using the OpenAI Python client | The confirmation gate needs full control over which tools each step can use |
-| LLM | OpenRouter; any model that supports tools, set by `LLM_MODEL` | One key and one API for many models, so the evals can compare them |
+| LLM | Groq, through its OpenAI-compatible API; any model that supports tool use, set by `LLM_MODEL` | Fast responses and a free tier; the evals can compare models by changing `LLM_MODEL` |
 | Web app | React with Vite, served by FastAPI | Same origin: no CORS, simple cookies, direct SSE |
 | Tests | pytest and Playwright | Unit, integration and browser coverage |
 
@@ -87,7 +87,7 @@ src/twiggy/
   config.py        settings from environment variables
   api/             REST routes, SSE, errors, middleware
   mcp/             tool definitions, Streamable HTTP handler
-  agent/           prompt, OpenRouter client, tool loop, confirmation gate
+  agent/           prompt, Groq client, tool loop, confirmation gate
   simulator/       order status ticker
   domain/          catalogue, cart, checkout, orders, guardrails, error codes
   db/              models, migrations, seed script
@@ -374,10 +374,16 @@ The cost of layer 1 is that the agent cannot quote a restaurant's description. T
 
 1. Load the conversation, profile summary, current cart and pending confirmation.
 2. Decide which tools are available this turn (see the gate below).
-3. Run the model with tools, up to 8 steps, streaming text and tool events.
+3. Run the model with tools, up to 8 steps, streaming text and tool events. Tool calls run one at a time, in order.
 4. Save messages, tool trace, token usage and any new pending confirmation.
 
-The runtime connects to `/mcp` using a short-lived token for the logged-in user. It has no private route into the domain layer.
+The runtime calls this app's own `/mcp` with the caller's token, over HTTP but inside the process, so every call passes the same token check and SDK as an outside client. It has no private route into the domain layer, and it reads the profile only to describe it to the model.
+
+- **Turns never overlap.** A user's second message while a reply is being written gets 409. The turn runs in its own task, so it finishes and is saved even if the browser disconnects.
+- **History.** The last 20 messages are replayed. The three most recent replies keep their tool calls and results, so "the second one" can be resolved; older ones are replayed as text. The profile, live cart and confirmation state are supplied fresh each turn.
+- **New conversations.** Starting one clears the limits stated in the old one; the cart's items stay.
+- **Failures.** A model timeout or rate limit ends the turn with a clear error and saves what happened. The cart is whatever the tools left, so nothing is lost or applied twice. At the step limit Genie stops and asks how to continue.
+- **Limits.** Messages are limited to 2,000 characters, and each user to 30 turns a minute.
 
 ### Confirmation gate
 
@@ -459,7 +465,7 @@ Rate limits on `/mcp` and `/api/eval/token` must be generous enough for a burst 
 | Constraint violations | Any ordered or carted dish that breaks diet, allergens or a stated limit |
 | Tool calls | Mean per intent |
 | Latency | p50 and p95 per turn, and total per intent |
-| Cost | The cost OpenRouter reports for each response; if it is missing, token usage multiplied by a dated price table in the repo |
+| Cost | Token usage multiplied by a dated price table in the repo, since Groq does not report cost. Unknown usage is reported as unknown, not zero |
 
 **Impossible intents.** Some sample requests have no matching dish at an open restaurant in the user's city:
 
@@ -477,7 +483,7 @@ The runner scores these as successes only when the agent is honest about the gap
 
 **Independent oracle.** Violations are computed from the raw dataset by separate code, not by the production guardrail functions. Otherwise a guardrail bug would hide itself.
 
-**Honest numbers.** Each report records the exact OpenRouter model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
+**Honest numbers.** Each report records the exact Groq model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
 
 ### Tests
 
@@ -496,7 +502,7 @@ flowchart LR
     GH[GitHub] -->|CI: typecheck, lint, tests| IMG[Container image]
     IMG --> HOST[Always-on container host]
     HOST --> NEON[(Neon Postgres)]
-    HOST --> LLM[OpenRouter]
+    HOST --> LLM[Groq]
 ```
 
 - **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
@@ -508,7 +514,7 @@ flowchart LR
 |---|---|
 | `DATABASE_URL` | Postgres connection |
 | `PUBLIC_URL` | Origin checks and MCP setup instructions |
-| `OPENROUTER_API_KEY`, `LLM_MODEL` | Chat model. Without both, chat is off but the API and MCP server still run |
+| `GROQ_API_KEY`, `LLM_MODEL` | Chat model. Without both, chat is off but the API and MCP server still run |
 | `CONFIRMATION_TTL_SECONDS` | Default 600 |
 | `HIGH_VALUE_THRESHOLD` | Default 2000 |
 | `SPEED_KMPH` | Default 20 |
