@@ -317,7 +317,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 - [x] The repository opens while signed out of GitHub. An anonymous clone works.
 - [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database.
-- [ ] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `b0ce90a`; to repeat once the Phase 9 changes are deployed.
+- [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `f279ec5` on 22 December 2026. Repeat after any later deploy.
 
 **Milestone C:** ready to submit.
 
