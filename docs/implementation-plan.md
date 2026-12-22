@@ -61,13 +61,13 @@ You will need to create these accounts and enter the secrets yourself.
 - [x] Add `.env.example` covering the variables in Arch 14.
 - [x] Create the FastAPI app with `GET /healthz`, request ids and structured logs that redact secrets.
 - [x] Add a Dockerfile and a CI workflow for typecheck, lint, tests and build. CI needs a Postgres service.
-- [ ] Deploy the empty app.
+- [x] Deploy the empty app. Done later, with the full app, on Render.
 
 **Done when**
 
 - [x] The server, web app, tests and web build all work from a clean clone.
 - [x] CI passes on `main`.
-- [ ] The public `/healthz` URL returns 200.
+- [x] The public `/healthz` URL returns 200.
 
 ## Phase 1: Data
 
@@ -199,7 +199,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [x] Map domain errors to `isError` results with a code, message and next step.
 - [x] Let `get_menu` read any restaurant, since the graders use fixed ids such as `R001`. Adding a dish from another city still returns `OUT_OF_AREA`.
 - [x] Write a smoke test that runs the full flow against any base URL.
-- [ ] Deploy, then migrate and seed production.
+- [x] Deploy, then migrate and seed production.
 - [ ] Connect MCP Inspector and one of Cursor or Claude Desktop. Record the working configuration for the README.
 
 **Tests**
@@ -210,7 +210,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] The smoke test and the rehearsal pass against the public URL.
+- [x] The smoke test and the rehearsal pass against the public URL. All 15 tasks passed on 22 December 2026; `injected_text` took 155 seconds, far longer than the others.
 - [ ] An order has been completed from a real MCP client.
 
 **Milestone A:** the hidden tests can run from here on. Keep `main` deployable.
@@ -271,7 +271,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] The full journey works on the deployed site, on desktop and on a phone. It works locally on both sizes; deployment is still to do.
+- [ ] The full journey works on the deployed site, on desktop and on a phone. It works locally on both sizes; the app is now deployed, but the journey has not yet been checked there.
 - [x] Refreshing mid-order loses nothing.
 
 **Milestone B:** the full product works.

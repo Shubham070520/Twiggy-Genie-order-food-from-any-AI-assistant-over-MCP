@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 7 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent and the web app. Deployment and a check in a real MCP client are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 7 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent and the web app. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. A check in a real MCP client is still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -511,6 +511,7 @@ flowchart LR
 ```
 
 - **Hosting:** one always-on container on a host such as Railway, Render or Fly.io. Avoid plans that sleep when idle, since a cold start could time out the hidden tests.
+- **Current host:** Render's free plan, built from the `Dockerfile`, with Neon as the database. The free plan sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes. Render sets `PORT` itself; `FORWARDED_ALLOW_IPS` is `*` because Render's proxy addresses are not fixed. A redeploy restarts the single instance, which drops open event streams; orders and conversations are in Neon and survive.
 - **Release:** run `python -m twiggy.db upgrade`, start the server, check `/healthz`, then run an MCP smoke test.
 - **Health checks:** the container and host poll `/livez`, which does not touch the database. Polling `/healthz` would keep Neon awake all day and use up its compute hours.
 - **Logging:** structured JSON with request id, tool name, duration and error code.

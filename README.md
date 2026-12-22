@@ -2,7 +2,9 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 
-**Status:** in development. Ordering works in the web app, over the REST API, through the MCP server and in Genie chat. It is not deployed yet.
+**Status:** in development. Ordering works in the web app, over the REST API, through the MCP server and in Genie chat.
+
+**Live:** https://twiggy-genie-order-food-from-any-ai.onrender.com, with the MCP server at https://twiggy-genie-order-food-from-any-ai.onrender.com/mcp. It runs on Render's free plan, which sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes to keep it awake.
 
 - [Problem statement](docs/problemStatement.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -82,7 +84,7 @@ Events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`,
 
 ## Connect an MCP client
 
-The MCP server is at `/mcp`, using Streamable HTTP. Every request needs `Authorization: Bearer <token>`; use a test token from above. Without a valid token it returns 401.
+The MCP server is at `/mcp`, using Streamable HTTP. Every request needs `Authorization: Bearer <token>`; use a test token from above. Without a valid token it returns 401. The examples below use a local server; for the live app, use `https://twiggy-genie-order-food-from-any-ai.onrender.com` in place of `http://localhost:3000`, including for `/api/eval/token`.
 
 | Tool | What it does |
 |---|---|
@@ -129,7 +131,7 @@ The user's diet and allergens are always applied: unsafe dishes are left out of 
 
 These client configurations follow each client's documentation and have not yet been tried in the real clients. That check is still to do in Phase 5.
 
-To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps.
+To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps. On 22 December 2026 all 15 passed against the live app.
 
 ## Check your changes
 
