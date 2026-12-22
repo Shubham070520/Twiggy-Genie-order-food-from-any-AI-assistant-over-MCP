@@ -282,15 +282,15 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Build the runner: fresh eval user, intent, scripted replies, then final state from the API.
-- [ ] Map each `expect` field to a check.
-- [ ] Write the independent oracle, reading the raw dataset and importing nothing from `twiggy.domain`.
-- [ ] Define how a clarifying question is detected, and spot-check those results by hand.
-- [ ] Mark the intents that have no matching dish, and report them separately.
-- [ ] Add the extra cases from Arch 13: all injected restaurants, closed restaurants, eggetarian, fish allergy, edits and high value.
-- [ ] Report task success, violations, average tool calls, latency and cost, with the model, commit and date.
-- [ ] Run all 40 intents three times and save the first results before fixing anything.
-- [ ] Fix the main failures, rerun, and record one failure with its before and after.
+- [x] Build the runner: fresh eval user, intent, scripted replies, then final state from the API.
+- [x] Map each `expect` field to a check.
+- [x] Write the independent oracle, reading the raw dataset and importing nothing from `twiggy.domain`.
+- [ ] Define how a clarifying question is detected, and spot-check those results by hand. Defined in `evals/score.py`; the hand check waits for the first real run.
+- [x] Mark the intents that have no matching dish, and report them separately.
+- [x] Add the extra cases from Arch 13: all injected restaurants, closed restaurants, eggetarian, fish allergy, edits and high value.
+- [x] Report task success, violations, average tool calls, latency and cost, with the model, commit and date.
+- [ ] Run all 40 intents three times and save the first results before fixing anything. The first results are saved in `evals/results/2026-12-22-1315-293a642/`: the 13 distinct intents once, 2 passed, 11 stopped by Groq's free-tier limits, no violations. Runs can now be resumed across days.
+- [ ] Fix the main failures, rerun, and record one failure with its before and after. First fixes: Groq's 413 was reported as an outage, Genie searched up to 5 times for one message, and each request carried fields the model never used.
 
 **Done when**
 

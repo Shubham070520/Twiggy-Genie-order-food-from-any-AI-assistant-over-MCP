@@ -43,6 +43,16 @@ RESULT_LIMIT = 16_000  # Characters of one tool result kept for the model.
 DETAILED_TURNS = 3  # Earlier replies are replayed as text only.
 HEARTBEAT_SECONDS = 15
 CART_TOOLS = frozenset({"add_to_cart", "update_cart_item"})
+# Each model request costs tokens and counts against the provider's limits, so Genie keeps them
+# small: searches return fewer restaurants unless the model asks for more, and repeated searches
+# for one message are cut off.
+SEARCH_LIMIT = 5
+MAX_SEARCHES = 3
+# Schema keys that only repeat what the server checks anyway.
+_SCHEMA_NOISE = frozenset({"title", "maxLength", "minLength", "maxItems", "minItems"})
+# Result fields the model does not need: the diet and city are already applied, and the
+# filters it sent are echoed back. The web app still gets the full result.
+_RESULT_NOISE = frozenset({"jain_friendly", "open_hours", "price_band", "city", "applied_filters"})
 
 STEP_LIMIT_TEXT = (
     "I've taken several steps without finishing, so I've stopped to check with you. "
@@ -80,6 +90,7 @@ class _Gate:
     placed_order: str | None = None
     # The preview card shown by the latest tool call, saved so a reloaded page can show it again.
     card: dict[str, Any] | None = None
+    searches: int = 0
 
 
 @dataclass
@@ -362,7 +373,17 @@ class Genie:
             result = _problem(
                 "UNKNOWN_TOOL", "There is no tool with that name.", "Use one of the listed tools."
             )
+        elif call.name == "search_restaurants" and gate.searches >= MAX_SEARCHES:
+            result = _problem(
+                "SEARCH_LIMIT",
+                f"You have already searched {MAX_SEARCHES} times for this message.",
+                "Stop searching. Tell the user what you found, or that nothing matches, and "
+                "offer the real options you already have.",
+            )
         else:
+            if call.name == "search_restaurants":
+                gate.searches += 1
+                arguments.setdefault("limit", SEARCH_LIMIT)
             result = await _call(client, call.name, arguments)
 
         ends_turn = None
@@ -425,7 +446,8 @@ async def _call(client: Client, name: str, arguments: dict[str, Any]) -> _Result
         return _Result(text, True, None, code if isinstance(code, str) else None)
     structured = result.structured_content
     if isinstance(structured, dict):
-        return _Result(json.dumps(structured, ensure_ascii=False), False, structured)
+        text = json.dumps(for_model(structured), ensure_ascii=False, separators=(",", ":"))
+        return _Result(text, False, structured)
     return _Result(text, False, None)
 
 
@@ -460,11 +482,40 @@ def _specs(tools: dict[str, Tool], can_place: bool) -> list[dict[str, Any]]:
                 "function": {
                     "name": tool.name,
                     "description": tool.description or "",
-                    "parameters": tool.input_schema,
+                    "parameters": compact_schema(tool.input_schema),
                 },
             }
         )
     return specs
+
+
+def for_model(value: Any) -> Any:
+    """A tool result without the fields in _RESULT_NOISE, at any depth."""
+    if isinstance(value, list):
+        return [for_model(item) for item in value]
+    if isinstance(value, dict):
+        return {k: for_model(v) for k, v in value.items() if k not in _RESULT_NOISE}
+    return value
+
+
+def compact_schema(schema: Any) -> Any:
+    """The same input schema with fewer tokens: no titles or length limits, which the server
+    enforces anyway, no empty defaults, and "X or null" written as X, since leaving an optional
+    field out means the same."""
+    if isinstance(schema, list):
+        return [compact_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    options = schema.get("anyOf")
+    if isinstance(options, list) and len(options) == 2 and {"type": "null"} in options:
+        kept = next(option for option in options if option != {"type": "null"})
+        merged = {**kept, **{k: v for k, v in schema.items() if k != "anyOf"}}
+        return compact_schema(merged)
+    return {
+        key: compact_schema(value)
+        for key, value in schema.items()
+        if key not in _SCHEMA_NOISE and not (key == "default" and value in (None, "", []))
+    }
 
 
 def _assistant_message(text: str, calls: list[ToolCall]) -> dict[str, Any]:

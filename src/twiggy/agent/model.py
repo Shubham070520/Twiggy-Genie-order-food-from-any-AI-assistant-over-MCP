@@ -3,8 +3,9 @@
 Groq offers an OpenAI-compatible API, so the OpenAI client is used with Groq's address.
 """
 
+import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -14,6 +15,11 @@ from openai import APITimeoutError, AsyncOpenAI, OpenAIError, RateLimitError
 log = structlog.get_logger()
 GROQ_URL = "https://api.groq.com/openai/v1"
 TOOL_MISTAKE = "MODEL_TOOL_ERROR"
+RATE_LIMITED = "MODEL_RATE_LIMITED"
+RATE_LIMITED_MESSAGE = "The model is busy right now. Please try again shortly."
+RATE_LIMIT_MAX_WAIT = 20.0  # Seconds. A longer wait, such as for a daily limit, fails at once.
+RATE_LIMIT_DEFAULT_WAIT = 5.0  # When the provider does not say how long.
+RATE_LIMIT_ATTEMPTS = 3  # Including the first.
 
 
 @dataclass(frozen=True)
@@ -67,12 +73,63 @@ class ChatModel(Protocol):
         ...
 
 
+def is_rate_limited(error: OpenAIError) -> bool:
+    """Groq answers 429 when a limit is used up, and 413 with code rate_limit_exceeded when one
+    request would not fit in what is left of the per-minute token limit."""
+    return isinstance(error, RateLimitError) or (
+        getattr(error, "status_code", None) == 413
+        and getattr(error, "code", None) == "rate_limit_exceeded"
+    )
+
+
+def rate_limit_wait(error: OpenAIError) -> float | None:
+    """Seconds to wait before asking again, for a short rate limit; None otherwise."""
+    if not is_rate_limited(error):
+        return None
+    response = getattr(error, "response", None)
+    header = response.headers.get("retry-after") if response is not None else None
+    try:
+        seconds = float(header) if header is not None else RATE_LIMIT_DEFAULT_WAIT
+    except ValueError:
+        seconds = RATE_LIMIT_DEFAULT_WAIT
+    return seconds if seconds <= RATE_LIMIT_MAX_WAIT else None
+
+
 class GroqModel:
-    def __init__(self, api_key: str, model: str, timeout_seconds: float = 60) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout_seconds: float = 60,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         self.name = model
+        # Retries are done here, so short rate limits are waited out and long ones are not.
         self._client = AsyncOpenAI(
-            api_key=api_key, base_url=GROQ_URL, timeout=timeout_seconds, max_retries=1
+            api_key=api_key, base_url=GROQ_URL, timeout=timeout_seconds, max_retries=0
         )
+        self._sleep = sleep
+
+    async def _open(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Any:
+        """Starts a streamed answer, waiting out short rate limits. Nothing is sent before."""
+        for attempt in range(1, RATE_LIMIT_ATTEMPTS + 1):
+            try:
+                # The messages and tools are plain dicts in the documented shape.
+                return await self._client.chat.completions.create(  # type: ignore[call-overload]
+                    model=self.name,
+                    messages=messages,
+                    tools=tools,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                    max_tokens=1500,
+                )
+            except OpenAIError as error:
+                wait = rate_limit_wait(error)
+                if wait is None or attempt == RATE_LIMIT_ATTEMPTS:
+                    raise
+                log.info("model rate limited; waiting", seconds=wait, attempt=attempt)
+                await self._sleep(wait)
+        raise AssertionError("unreachable")
 
     async def stream(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -80,15 +137,7 @@ class GroqModel:
         reply = Reply()
         calls: dict[int, dict[str, str]] = {}
         try:
-            # The messages and tools are plain dicts in the documented shape.
-            chunks = await self._client.chat.completions.create(  # type: ignore[call-overload]
-                model=self.name,
-                messages=messages,
-                tools=tools,
-                stream=True,
-                stream_options={"include_usage": True},
-                max_tokens=1500,
-            )
+            chunks = await self._open(messages, tools)
             async for chunk in chunks:
                 found = _usage(chunk)
                 if found is not None:
@@ -105,11 +154,9 @@ class GroqModel:
                             call["args"] += delta.function.arguments or ""
         except APITimeoutError as error:
             raise ModelError("MODEL_TIMEOUT", "The model took too long to answer.") from error
-        except RateLimitError as error:
-            raise ModelError(
-                "MODEL_RATE_LIMITED", "The model is busy right now. Please try again shortly."
-            ) from error
         except OpenAIError as error:
+            if is_rate_limited(error):
+                raise ModelError(RATE_LIMITED, RATE_LIMITED_MESSAGE) from error
             # Only the error's kind is logged: its message can quote the conversation.
             code = getattr(error, "code", None)
             log.error(

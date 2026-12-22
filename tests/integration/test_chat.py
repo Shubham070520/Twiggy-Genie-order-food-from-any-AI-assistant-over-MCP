@@ -536,3 +536,22 @@ async def test_another_users_conversation_is_never_shown(
     await previewed(app, model, token)
     stranger = await eval_token(app)
     assert (await latest(app, stranger))["conversation"] is None
+
+
+async def test_searches_are_small_and_capped_for_each_message(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    search = ("search_restaurants", {"query": "biryani"})
+    model.then(use(search), use(search), use(search), use(search), say("Nothing more to find."))
+    events = await chat(app, token, "biryani")
+    codes = [data["code"] for data in of(events, "tool_result")]
+    assert codes == [None, None, None, "SEARCH_LIMIT"]
+    found = last_result(model.calls[1][0], "search_restaurants")
+    assert len(found["restaurants"]) <= 5
+    assert "applied_filters" not in found
+    dishes = [d for r in found["restaurants"] for d in r["matching_dishes"]]
+    assert dishes
+    assert all("jain_friendly" not in d for d in dishes)
+    # The next message may search again.
+    model.then(use(search), say("Here you go."))
+    assert [d["code"] for d in of(await chat(app, token, "again"), "tool_result")] == [None]
