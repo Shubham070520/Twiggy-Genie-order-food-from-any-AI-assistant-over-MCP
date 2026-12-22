@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from twiggy.db import reading
 from twiggy.db.models import AccessToken, CityRow, Profile, User
 from twiggy.domain.errors import DomainError, ErrorCode, Problem
 from twiggy.domain.eta import distance_km
@@ -189,7 +190,7 @@ async def authenticate(engine: AsyncEngine, raw: str) -> tuple[UUID, TokenKind] 
     """The token's user and kind, or None if it is unknown, expired or revoked."""
     if not raw.isascii() or len(raw) > 200:
         return None
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         row = (
             await connection.execute(
                 select(AccessToken.user_id, AccessToken.kind).where(
@@ -238,7 +239,7 @@ async def revoke_mcp_tokens(engine: AsyncEngine, user_id: UUID) -> None:
 
 
 async def mcp_token_status(engine: AsyncEngine, user_id: UUID) -> TokenStatus:
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         row = (
             await connection.execute(
                 select(AccessToken.created_at, AccessToken.expires_at)
@@ -282,7 +283,7 @@ async def sign_up(engine: AsyncEngine, credentials: Credentials) -> UUID:
 
 
 async def log_in(engine: AsyncEngine, credentials: Credentials) -> UUID:
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         row = (
             await connection.execute(
                 select(User.id, User.password_hash).where(User.email == credentials.email)
@@ -344,7 +345,7 @@ def _profile_view(row: Any) -> ProfileView:
 
 
 async def get_account(engine: AsyncEngine, user_id: UUID) -> AccountView:
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         row = (
             await connection.execute(
                 select(

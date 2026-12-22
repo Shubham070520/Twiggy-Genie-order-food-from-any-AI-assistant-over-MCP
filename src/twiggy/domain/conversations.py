@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from twiggy.db import reading
 from twiggy.db.models import Conversation, Message
 from twiggy.domain.errors import DomainError, conversation_not_found
 from twiggy.domain.types import MessageRole
@@ -156,7 +157,7 @@ async def latest_conversation(
     engine: AsyncEngine, user_id: UUID, limit: int = SHOWN_LIMIT
 ) -> ConversationView | None:
     """The user's most recent conversation, so a reloaded page can carry on where it was."""
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         found = (
             await connection.execute(
                 select(Conversation.id, Conversation.pending_confirmation_id)

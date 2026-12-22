@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from twiggy.db import reading
 from twiggy.db.models import Dish, Restaurant
 from twiggy.domain import eta
 from twiggy.domain.errors import DomainError, restaurant_not_found
@@ -248,7 +249,7 @@ async def search_restaurants(
     engine: AsyncEngine, user_id: UUID, filters: SearchFilters, *, speed_kmph: float
 ) -> SearchResult:
     """Restaurants in the user's city, each with its best matching dishes."""
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         shopper = await load_shopper(connection, user_id)
         restaurants = await load_restaurants(connection, Restaurant.city == shopper.city)
         dishes = await load_dishes(connection, Restaurant.city == shopper.city)
@@ -306,7 +307,7 @@ async def get_menu(
 ) -> Menu:
     """Any restaurant's menu, even if it is closed or in another city."""
     filters = filters or DishFilters()
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         shopper = await load_shopper(connection, user_id)
         restaurant = await load_restaurant(connection, clean_id(restaurant_id))
         if restaurant is None:

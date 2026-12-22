@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from twiggy.db import reading
 from twiggy.db.models import Cart, CartItem, Dish
 from twiggy.domain import errors, eta
 from twiggy.domain.errors import DomainError, Problem
@@ -272,7 +273,7 @@ def _check_quantity(quantity: int, lowest: int) -> None:
 
 
 async def view_cart(engine: AsyncEngine, user_id: UUID, *, speed_kmph: float) -> CartView:
-    async with engine.connect() as connection:
+    async with reading(engine) as connection:
         return cart_view(await load_cart(connection, user_id), speed_kmph)
 
 

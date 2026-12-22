@@ -523,6 +523,7 @@ flowchart LR
 - **Hosting:** one container. An always-on plan is best, since a cold start could time out the hidden tests.
 - **Current host:** Render's free plan, built from the `Dockerfile`, with Neon as the database. The free plan sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes. Render sets `PORT` itself; `FORWARDED_ALLOW_IPS` is `*` because Render's proxy addresses are not fixed. A redeploy restarts the single instance, which drops open event streams; orders and conversations are in Neon and survive.
 - **Release:** run `python -m twiggy.db upgrade`, start the server, check `/healthz`, then run an MCP smoke test.
+- **Database round trips:** every query is a round trip to Neon, so the app and the database should be in the same region. With them far apart, each trip took about a quarter of a second, and a call needing 10 trips took 2.5 seconds. Reads therefore run without `BEGIN` and `ROLLBACK` (`db.reading`), which gives the same results under read committed. Connections are also replaced after 4 minutes instead of pinged before every use, since Neon closes them after 5 idle minutes. Together these cut a typical MCP call from about 10 round trips to 4.
 - **Health checks:** the container and host poll `/livez`, which does not touch the database. Polling `/healthz` would keep Neon awake all day and use up its compute hours.
 - **Logging:** structured JSON with request id, tool name, duration and error code.
 

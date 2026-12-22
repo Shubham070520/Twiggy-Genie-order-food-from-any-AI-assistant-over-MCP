@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from twiggy.db import reading
 from twiggy.db.models import Order, OrderEvent, OrderItem, Restaurant
 from twiggy.domain import errors
 from twiggy.domain.errors import DomainError
@@ -228,7 +229,7 @@ class NextDue:
 
 
 async def next_due(shop: Shop) -> NextDue:
-    async with shop.engine.connect() as connection:
+    async with reading(shop.engine) as connection:
         order_ids = await _orders_due(connection)
         seconds = (
             await connection.execute(
@@ -247,10 +248,10 @@ async def next_due(shop: Shop) -> NextDue:
 
 async def track_order(shop: Shop, user_id: UUID, order_id: str | None = None) -> Tracking:
     """The given order, or the latest. Applies overdue steps first, so it is never stale."""
-    async with shop.engine.connect() as connection:
+    async with reading(shop.engine) as connection:
         found = await _find(connection, user_id, order_id)
     await advance(shop, found)
-    async with shop.engine.connect() as connection:
+    async with reading(shop.engine) as connection:
         active = await connection.execute(
             select(Order.id)
             .where(
@@ -273,7 +274,7 @@ async def track_order(shop: Shop, user_id: UUID, order_id: str | None = None) ->
 
 async def list_orders(shop: Shop, user_id: UUID, limit: int = 50) -> list[OrderSummary]:
     """The user's orders, newest first. Statuses may lag until each order is tracked."""
-    async with shop.engine.connect() as connection:
+    async with reading(shop.engine) as connection:
         rows = await connection.execute(
             select(Order.id, Order.status, Order.total, Order.placed_at, Restaurant.name)
             .join(Restaurant, Restaurant.id == Order.restaurant_id)
@@ -294,7 +295,7 @@ async def list_orders(shop: Shop, user_id: UUID, limit: int = 50) -> list[OrderS
 
 
 async def cancel_order(shop: Shop, user_id: UUID, order_id: str) -> OrderView:
-    async with shop.engine.connect() as connection:
+    async with reading(shop.engine) as connection:
         found = await _find(connection, user_id, order_id)
     # In its own transaction, so that a refused cancellation does not undo these steps.
     await advance(shop, found)
