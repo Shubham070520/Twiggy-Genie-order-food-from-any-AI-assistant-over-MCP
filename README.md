@@ -165,7 +165,7 @@ The user's diet and allergens are always applied: unsafe dishes are left out of 
 
 These client configurations follow each client's documentation and have not yet been tried in the real clients. That check is still to do in Phase 5.
 
-To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps. On 22 December 2026 all 15 passed against the live app.
+To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps. On 22 December 2026 all 15 passed against the live app, in under a minute in total.
 
 ## Run the evals
 
