@@ -7,6 +7,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Response
+from starlette.routing import Route
 
 from twiggy import db, simulator
 from twiggy.api import accounts, shopping
@@ -18,6 +19,7 @@ from twiggy.api.web import WebApp
 from twiggy.config import Settings, load_settings
 from twiggy.domain.shop import Shop
 from twiggy.logs import configure_logging
+from twiggy.mcp.http import MCPEndpoint
 
 log = structlog.get_logger()
 WEB_DIR = Path("web/dist")
@@ -38,13 +40,17 @@ def create_app(
         sim_speed=settings.sim_speed,
     )
     check = check_database or (lambda: db.ping(engine))
+    limits = limits or Limits()
+    limiter = RateLimiter()
+    mcp = MCPEndpoint(shop, limiter, limits)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if not settings.chat_enabled:
             log.warning("OPENROUTER_API_KEY or LLM_MODEL is not set; chat is unavailable")
         simulation = asyncio.create_task(simulator.run(shop))
-        yield
+        async with mcp.running():
+            yield
         simulation.cancel()
         with suppress(asyncio.CancelledError):
             await simulation
@@ -53,8 +59,8 @@ def create_app(
     app = FastAPI(title="Twiggy", lifespan=lifespan)
     app.state.shop = shop
     app.state.settings = settings
-    app.state.limits = limits or Limits()
-    app.state.limiter = RateLimiter()
+    app.state.limits = limits
+    app.state.limiter = limiter
     app.add_middleware(BodySizeLimit)
     app.add_middleware(RequestContextMiddleware)
     add_error_handlers(app)
@@ -81,6 +87,8 @@ def create_app(
 
     app.include_router(accounts.router)
     app.include_router(shopping.router)
+    # The endpoint checks its own bearer token, so it works for any MCP client.
+    app.router.routes.append(Route("/mcp", mcp, include_in_schema=False))
 
     # Register routes above this line, because the web app takes every other address.
     if (web_dir / "index.html").exists():

@@ -1,12 +1,17 @@
 """The real app over HTTP, against the seeded test database."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 from fastapi import FastAPI
+from mcp import Client
+from mcp.client.client import ConnectMode
+from mcp.client.streamable_http import streamable_http_client
 
 from twiggy.api.limits import Limits
 from twiggy.app import create_app
@@ -24,8 +29,26 @@ def build_app(database_url: str, limits: Limits | None = None, **settings: Any) 
 
 @asynccontextmanager
 async def running(app: FastAPI) -> AsyncIterator[None]:
-    async with app.router.lifespan_context(app):
+    # The lifespan runs in a task of its own, as under a real server. The MCP SDK's task group
+    # must be closed by the task that opened it, and pytest may tear fixtures down in another.
+    started, stop = asyncio.Event(), asyncio.Event()
+
+    async def serve() -> None:
+        async with app.router.lifespan_context(app):
+            started.set()
+            await stop.wait()
+
+    task = asyncio.create_task(serve())
+    waiter = asyncio.create_task(started.wait())
+    await asyncio.wait({task, waiter}, return_when=asyncio.FIRST_COMPLETED)
+    if task.done():
+        waiter.cancel()
+        task.result()  # Startup failed: raise its error.
+    try:
         yield
+    finally:
+        stop.set()
+        await task
 
 
 def browser(app: FastAPI) -> httpx.AsyncClient:
@@ -39,6 +62,20 @@ def client(app: FastAPI, token: str | None = None) -> httpx.AsyncClient:
     """Behaves like an assistant or a script: a bearer token, no cookies, no origin."""
     headers = {"authorization": f"Bearer {token}"} if token else {}
     return httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=SITE, headers=headers)
+
+
+@asynccontextmanager
+async def mcp_client(
+    app: FastAPI, token: str | None, mode: ConnectMode = "auto"
+) -> AsyncIterator[Client]:
+    """The official SDK client, talking to /mcp over HTTP with a bearer token."""
+    headers = {"authorization": f"Bearer {token}"} if token else {}
+    http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app), headers=headers)
+    async with (
+        http,
+        Client(streamable_http_client(f"{SITE}/mcp", http_client=http), mode=mode) as mcp,
+    ):
+        yield mcp
 
 
 async def eval_token(app: FastAPI, **profile: Any) -> str:

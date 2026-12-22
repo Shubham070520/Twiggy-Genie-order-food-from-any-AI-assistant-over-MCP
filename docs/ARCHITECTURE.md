@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** design, with Phases 0 to 4 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, and accounts with the REST API. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** design, with Phases 0 to 5 built: the project skeleton, the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, and the MCP server. Deployment and a check in a real MCP client are still to do. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -69,7 +69,7 @@ Trust boundaries:
 |---|---|---|
 | Language | Python 3.13 for the backend and evals; TypeScript for the web app | Strict type checking in both |
 | HTTP server | FastAPI on Uvicorn | Async, typed requests and responses, and it can mount the MCP SDK's app |
-| MCP | Official Python SDK, Streamable HTTP | Required transport, with typed schemas |
+| MCP | Official Python SDK (version 2), Streamable HTTP | Required transport, with typed schemas |
 | Validation | Pydantic | One model gives runtime checks, types and MCP JSON Schema |
 | Database | Postgres (Neon) with async SQLAlchemy, psycopg and Alembic | Transactions and row locks are central to safe checkout |
 | Agent | A small tool loop of our own, using the OpenAI Python client | The confirmation gate needs full control over which tools each step can use |
@@ -227,8 +227,8 @@ Closed restaurants stay visible in search when requested, marked `is_open: false
 
 ### Transport and authentication
 
-- **Endpoint:** `/mcp`, Streamable HTTP, stateless. Each POST builds a server bound to the authenticated user. All state is in Postgres, so restarts don't break clients.
-- **Authentication:** `Authorization: Bearer <token>`. The server hashes the token, looks it up and checks expiry and revocation. A failure returns HTTP 401 with a `WWW-Authenticate` header. If a REST request carries both a cookie and a bearer token, the bearer token decides, because it is explicit.
+- **Endpoint:** `/mcp`, Streamable HTTP, stateless, answering with plain JSON rather than an event stream. Each POST is handled on its own. All state is in Postgres, so restarts don't break clients. Both the initialize handshake of older clients and the newer discovery are accepted.
+- **Authentication:** `Authorization: Bearer <token>`. Our own check runs before the SDK sees the request: it hashes the token, looks it up and checks expiry and revocation. Any token kind works. A failure returns HTTP 401 with a `WWW-Authenticate` header and the same message for every reason. The user id is then set for that request only, and each tool reads it from there; no tool takes a user id as input. MCP calls count towards the same 600-a-minute limit per user as REST calls. If a REST request carries both a cookie and a bearer token, the bearer token decides, because it is explicit.
 - **Tokens:** 256 random bits, opaque, revocable and shown once.
 
 Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README will hold tested configuration for each.
@@ -262,7 +262,7 @@ Behaviours worth noting:
 
 ### Errors
 
-Business failures return `isError: true` with a stable code, a plain message and a suggested next step, so a model can recover:
+Business failures return `isError: true` with a stable code, a plain message and a suggested next step, so a model can recover. The JSON is the result's text content:
 
 ```json
 {
@@ -280,6 +280,8 @@ Business failures return `isError: true` with a stable code, a plain message and
 | Cart | `CART_EMPTY`, `CART_RESTAURANT_MISMATCH`, `INVALID_QUANTITY` |
 | Confirmation | `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CART_CHANGED` |
 | Orders | `CANNOT_CANCEL` |
+| Input | `INVALID_INPUT`: names each argument and the rule it broke, without repeating the value |
+| Server | `INTERNAL_ERROR`: an unexpected failure, logged in full but described to the client only in general terms |
 
 ## 8. Confirmation flow
 

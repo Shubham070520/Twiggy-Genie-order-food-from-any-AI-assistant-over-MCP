@@ -69,7 +69,7 @@ async def test_request_id_is_created_or_kept_if_safe(client: httpx.AsyncClient) 
     assert replaced.headers["x-request-id"] != "bad id {}"
 
 
-@pytest.mark.parametrize("path", ["/api/nothing", "/mcp", "/nothing"])
+@pytest.mark.parametrize("path", ["/api/nothing", "/mcp/nothing", "/nothing"])
 @pytest.mark.parametrize("method", ["GET", "POST"])
 async def test_unknown_routes_return_json(
     client: httpx.AsyncClient, method: str, path: str
@@ -161,7 +161,7 @@ async def test_the_web_app_handles_its_own_pages(site: httpx.AsyncClient, path: 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE"])
 @pytest.mark.parametrize(
-    "path", ["/api", "/api/", "/api/nothing", "/mcp", "/mcp/", "/mcp/nothing", "//api/nothing"]
+    "path", ["/api", "/api/", "/api/nothing", "/mcp/", "/mcp/nothing", "//api/nothing"]
 )
 async def test_the_web_app_does_not_answer_for_the_api(
     site: httpx.AsyncClient, method: str, path: str
@@ -169,6 +169,13 @@ async def test_the_web_app_does_not_answer_for_the_api(
     response = await site.request(method, f"http://test{path}")
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/json"
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
+async def test_mcp_is_answered_by_the_mcp_endpoint(site: httpx.AsyncClient, method: str) -> None:
+    response = await site.request(method, "http://test/mcp")
+    assert response.status_code == 401
+    assert response.json()["code"] == "UNAUTHENTICATED"
 
 
 async def test_missing_files_are_not_found(site: httpx.AsyncClient) -> None:

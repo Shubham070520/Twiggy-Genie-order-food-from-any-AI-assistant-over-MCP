@@ -2,7 +2,7 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat.
 
-**Status:** early development. The project skeleton is in place; ordering is not built yet.
+**Status:** in development. Ordering works over the REST API and the MCP server. Genie chat and the web app are not built yet.
 
 - [Problem statement](docs/problemStatement.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -55,11 +55,63 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 
 `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `allergens` and `budget` are optional. With the token you can search (`GET /api/restaurants`), fill the cart (`POST /api/cart/items`), preview (`POST /api/orders/preview`) and place an order (`POST /api/orders`). The interactive API docs are at http://localhost:3000/docs.
 
+## Connect an MCP client
+
+The MCP server is at `/mcp`, using Streamable HTTP. Every request needs `Authorization: Bearer <token>`; use a test token from above. Without a valid token it returns 401.
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Restaurants in the user's city with their best matching dishes, filtered by text, cuisine, veg, price, rating, spice and delivery time |
+| `get_menu` | One restaurant's menu, such as `R001` |
+| `add_to_cart` | Adds a dish; limits the user states in chat go in `constraints` |
+| `update_cart_item` | Sets a dish's exact quantity; 0 removes it |
+| `view_cart` | Items, total, delivery time, problems and warnings |
+| `preview_order` | Checks the cart and returns a `confirmation_id`. Nothing is ordered |
+| `place_order` | Places the order with that id, after the user says yes |
+| `track_order` | Status, history and minutes left |
+| `cancel_order` | Cancels before preparation starts |
+
+The user's diet and allergens are always applied: unsafe dishes are left out of results and refused by the cart. A failed call returns `isError` with JSON holding `code`, `message` and `next_step`. Orders above ₹2,000, or over the user's budget or a stated limit, need a second confirmation: `place_order` returns `confirmation_required` and a new id.
+
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `http://localhost:3000/mcp`, and add the header `Authorization` with the value `Bearer <token>`.
+
+**Cursor:** add this to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:3000/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Claude Desktop** connects through the `mcp-remote` bridge, which adds the header:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["mcp-remote", "http://localhost:3000/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer <token>" }
+    }
+  }
+}
+```
+
+These client configurations follow each client's documentation and have not yet been tried in the real clients. That check is still to do in Phase 5.
+
+To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps.
+
 ## Check your changes
 
 | Command | Purpose |
 |---|---|
 | `uv run pytest` | Run the tests |
+| `uv run python -m evals.smoke --base-url URL` | Run the MCP smoke test and trap rehearsal against a running server |
 | `uv run ruff format` and `uv run ruff check` | Format and lint the Python code |
 | `uv run mypy` and `uv run lint-imports` | Check types and module boundaries |
 | `npm run lint --prefix web` and `npm run typecheck --prefix web` | Check the web app |

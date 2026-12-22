@@ -193,12 +193,12 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [ ] Mount stateless Streamable HTTP at `/mcp` with bearer authentication.
-- [ ] Register the eight required tools and `update_cart_item`, with input and output schemas and annotations.
-- [ ] Write descriptions that tell a client to show the preview and wait for a yes.
-- [ ] Map domain errors to `isError` results with a code, message and next step.
-- [ ] Let `get_menu` read any restaurant, since the graders use fixed ids such as `R001`. Adding a dish from another city still returns `OUT_OF_AREA`.
-- [ ] Write a smoke test that runs the full flow against any base URL.
+- [x] Mount stateless Streamable HTTP at `/mcp` with bearer authentication.
+- [x] Register the eight required tools and `update_cart_item`, with input and output schemas and annotations.
+- [x] Write descriptions that tell a client to show the preview and wait for a yes.
+- [x] Map domain errors to `isError` results with a code, message and next step.
+- [x] Let `get_menu` read any restaurant, since the graders use fixed ids such as `R001`. Adding a dish from another city still returns `OUT_OF_AREA`.
+- [x] Write a smoke test that runs the full flow against any base URL.
 - [ ] Deploy, then migrate and seed production.
 - [ ] Connect MCP Inspector and one of Cursor or Claude Desktop. Record the working configuration for the README.
 
