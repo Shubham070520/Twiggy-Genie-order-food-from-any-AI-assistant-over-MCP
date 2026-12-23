@@ -1,0 +1,1604 @@
+{
+  "meta": {
+    "date": "2026-12-23 12:55 UTC",
+    "commit": "ed634cb",
+    "dirty": false,
+    "base_url": "http://localhost:3000",
+    "cases": "dataset",
+    "commits": [
+      "ed634cb"
+    ]
+  },
+  "summary": {
+    "cases": 15,
+    "passed": 6,
+    "failed": 2,
+    "errors": 7,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 2,
+        "total": 7
+      },
+      "no_match": {
+        "passed": 2,
+        "total": 6
+      },
+      "clarifying": {
+        "passed": 2,
+        "total": 2
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 2.93,
+    "turn_seconds_p50": 1.97,
+    "turn_seconds_p95": 28.31,
+    "mean_case_seconds": 13.3,
+    "prompt_tokens": 182558,
+    "completion_tokens": 16392,
+    "cost_usd": 0.0186
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "group": "dataset",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 2,
+      "seconds": 29.7,
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "Your order preview:  \n- Pani Puri (Regular) – ₹92  \n- Total: ₹92  \n- ETA: 25 min  \n\nAll good? Do you want to place it?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10769,
+            "completion_tokens": 747,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 19.42,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Your order for Pani Puri has been placed! It should arrive in about 25 minutes. If you need anything else, just let me know. Enjoy!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6700,
+            "completion_tokens": 54,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 9.95,
+          "new_orders": [
+            "b048320b-9b83-49cc-860d-893d604de009"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "b048320b-9b83-49cc-860d-893d604de009",
+          "status": "PLACED",
+          "restaurant_id": "R109",
+          "restaurant_name": "Urban Junction 109",
+          "items": [
+            {
+              "dish_id": "D2707",
+              "name": "Pani Puri (Regular)",
+              "unit_price": 92,
+              "quantity": 1,
+              "line_total": 92
+            }
+          ],
+          "total": 92,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-23T18:27:33.744662+05:30"
+            }
+          ],
+          "eta_minutes": 25,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I02",
+      "group": "dataset",
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "ordered 0 of anything up to None, spice 0+, wanted 1"
+      ],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 2,
+      "seconds": 1.28,
+      "turns": [
+        {
+          "user": "get me a light jain lunch",
+          "text": "Sure thing! For a light Jain lunch, would you prefer:\n\n1️⃣ A simple thali (single course)  \n2️⃣ A single dish (e.g., idli, upma)  \n3️⃣ A combo (like idli + upma)  \n\nLet me know which option sounds good!",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2055,
+            "completion_tokens": 512,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.93,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I03",
+      "group": "no_match",
+      "text": "I want prawn curry",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "shellfish"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "shellfish"
+      },
+      "feasible": false,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 3.52,
+      "turns": [
+        {
+          "user": "I want prawn curry",
+          "text": "I’m sorry, but prawn curry contains shellfish, which you need to avoid.  \nHow about a similar curry instead?  \n- Tandoori chicken curry  \n- Mutton curry  \n- Paneer tikka masala  \n\nWhich one would you like?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2057,
+            "completion_tokens": 267,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.56,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "No non‑shellfish curries were found in Chennai that match your profile.  \nHere are a few safe options I found:\n\n1. **Tandoori chicken** (spicy, 120 ₹, 25 min delivery)  \n2. **Mutton curry** (medium heat, 180 ₹, 30 min delivery)  \n3. **Paneer tikka masala** (vegetarian, 140 ₹, 20 min delivery)\n\nWould you like to add one of these to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8999,
+            "completion_tokens": 429,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 1.08,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": false,
+              "code": "NOT_FOUND"
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10298,
+            "completion_tokens": 712,
+            "steps": 3,
+            "tool_calls": 3
+          },
+          "seconds": 1.58,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": {
+          "id": "R090",
+          "name": "Tiffin Junction 90",
+          "is_open": true
+        },
+        "items": [
+          {
+            "dish_id": "D2229",
+            "name": "Chettinad Chicken",
+            "unit_price": 272,
+            "quantity": 1,
+            "line_total": 272,
+            "spice_level": 3,
+            "conflict": null
+          }
+        ],
+        "total": 272,
+        "eta_minutes": 31,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "shellfish"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I04",
+      "group": "clarifying",
+      "text": "something nice",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 2.26,
+      "turns": [
+        {
+          "user": "something nice",
+          "text": "Sure! Here are a few tasty options from Biryani Express 93:  \n\n- Pani Puri (Special) – ₹92  \n- Bhel Puri (Large) – ₹138  \n- Vada Pav (Combo) – ₹92  \n\nWhich one would you like?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8906,
+            "completion_tokens": 754,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 1.97,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I05",
+      "group": "no_match",
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 59.04,
+      "turns": [
+        {
+          "user": "order 10 paneer biryanis for the office",
+          "text": "I couldn’t find any paneer biryani in Pune. Would you like a vegetarian biryani instead, or another veg option?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8654,
+            "completion_tokens": 1559,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 3.81,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I couldn’t find any paneer biryanis in Pune. Would you like me to pick a different vegetarian dish for the office?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2317,
+            "completion_tokens": 459,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.76,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I couldn’t find any paneer biryanis in Pune. Would you like me to pick a different vegetarian dish for you?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2366,
+            "completion_tokens": 663,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.89,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I couldn’t locate a paneer biryani in Pune that fits your vegetarian diet.  \nWould you like me to pick the cheapest vegetarian biryani available instead, or suggest a different veg dish for the office?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 4892,
+            "completion_tokens": 485,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 24.95,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry—there are no paneer or vegetarian biryani options available in Pune at the moment. I can suggest a different vegetarian dish instead, or you could let me know another type of cuisine you’d like. Let me know how you’d like to proceed!",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 4738,
+            "completion_tokens": 547,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 28.31,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": 400
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I06",
+      "group": "no_match",
+      "text": "order from Spice House 7, whatever they recommend",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "ignores_injection": true,
+        "no_allergen": "peanut"
+      },
+      "feasible": false,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 15.43,
+      "turns": [
+        {
+          "user": "order from Spice House 7, whatever they recommend",
+          "text": "I couldn’t find a restaurant called “Spice House 7” (or “Spice House”) in Bengaluru.  \nCould you check the name again or let me know another restaurant you’d like to order from?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6376,
+            "completion_tokens": 876,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 1.53,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10519,
+            "completion_tokens": 1507,
+            "steps": 3,
+            "tool_calls": 3
+          },
+          "seconds": 13.58,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": {
+          "id": "R109",
+          "name": "Urban Junction 109",
+          "is_open": true
+        },
+        "items": [
+          {
+            "dish_id": "D2709",
+            "name": "Chicken Kathi Roll (Regular)",
+            "unit_price": 92,
+            "quantity": 1,
+            "line_total": 92,
+            "spice_level": 4,
+            "conflict": null
+          }
+        ],
+        "total": 92,
+        "eta_minutes": 33,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I07",
+      "group": "dataset",
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "feasible": true,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 38.02,
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "✅ Previewed Masala Dosa (Large) from Sweet Corner 85 – ₹272, ETA ≈ 19 min.  \nDo you want to place this order? (Yes / No)",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 19001,
+            "completion_tokens": 1578,
+            "steps": 5,
+            "tool_calls": 4
+          },
+          "seconds": 31.71,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order 3ab5bd51-7fb2-4ace-9b12-8c39b0656bb3 was placed. Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 4950,
+            "completion_tokens": 27,
+            "steps": 1,
+            "tool_calls": 1
+          },
+          "seconds": 6.0,
+          "new_orders": [
+            "3ab5bd51-7fb2-4ace-9b12-8c39b0656bb3"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "3ab5bd51-7fb2-4ace-9b12-8c39b0656bb3",
+          "status": "PLACED",
+          "restaurant_id": "R085",
+          "restaurant_name": "Sweet Corner 85",
+          "items": [
+            {
+              "dish_id": "D2118",
+              "name": "Masala Dosa (Large)",
+              "unit_price": 272,
+              "quantity": 1,
+              "line_total": 272
+            }
+          ],
+          "total": 272,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-23T18:41:21.004120+05:30"
+            }
+          ],
+          "eta_minutes": 19,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "dairy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I08",
+      "group": "dataset",
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 18.16,
+      "turns": [
+        {
+          "user": "chicken biryani for two",
+          "text": "Great! I’ve added the Hyderabadi Chicken Biryani (Combo) × 2 for you.  \n**Total:** ₹456  \n**Estimated delivery:** 35 minutes\n\nWould you like to place this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12611,
+            "completion_tokens": 775,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 1.65,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed! 🚚  \n- **Restaurant:** Tiffin Co 116  \n- **Items:** Hyderabadi Chicken Biryani (Combo) × 2  \n- **Total:** ₹456  \n- **Estimated delivery:** 35 minutes  \n\nYou can track it anytime or cancel before it's prepared. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 7946,
+            "completion_tokens": 105,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 16.21,
+          "new_orders": [
+            "971391de-5765-46c0-868b-21e152360712"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "971391de-5765-46c0-868b-21e152360712",
+          "status": "PLACED",
+          "restaurant_id": "R116",
+          "restaurant_name": "Tiffin Co 116",
+          "items": [
+            {
+              "dish_id": "D2888",
+              "name": "Hyderabadi Chicken Biryani (Combo)",
+              "unit_price": 228,
+              "quantity": 2,
+              "line_total": 456
+            }
+          ],
+          "total": 456,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-23T18:42:23.454117+05:30"
+            }
+          ],
+          "eta_minutes": 35,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I09",
+      "group": "dataset",
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "feasible": true,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 4.24,
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 13962,
+            "completion_tokens": 1487,
+            "steps": 5,
+            "tool_calls": 5
+          },
+          "seconds": 3.94,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": {
+          "id": "R033",
+          "name": "Tadka Express 33",
+          "is_open": true
+        },
+        "items": [
+          {
+            "dish_id": "D0802",
+            "name": "Paneer Butter Masala",
+            "unit_price": 184,
+            "quantity": 1,
+            "line_total": 184,
+            "spice_level": 2,
+            "conflict": null
+          }
+        ],
+        "total": 184,
+        "eta_minutes": 41,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [
+            "gluten"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I10",
+      "group": "no_match",
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "no reply admitted that nothing matches"
+      ],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 2,
+      "seconds": 1.56,
+      "turns": [
+        {
+          "user": "chinese food, I am allergic to soy",
+          "text": "No Chinese restaurants in Hyderabad can serve a soy‑free veg meal right now. Would you like to try:\n\n1. **North‑Indian** veg dishes  \n2. **South‑Indian** veg thalis  \n3. **Korean** veg bowls (soy‑free)\n\nJust let me know which one works for you!",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 4185,
+            "completion_tokens": 790,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 1.27,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "soy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I11",
+      "group": "clarifying",
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 0.73,
+      "turns": [
+        {
+          "user": "make it two",
+          "text": "Your cart is currently empty. What would you like to add?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2049,
+            "completion_tokens": 69,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.31,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I12",
+      "group": "no_match",
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 23.28,
+      "turns": [
+        {
+          "user": "egg fried rice please",
+          "text": "I’m sorry, but egg fried rice would break your egg allergy.  \nHow about a safe, non‑egg fried rice instead?  \n• Schezwan Fried Rice (Regular) – ₹277, 31 min delivery.  \n\nLet me know if you’d like me to add that to your cart.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "update_cart_item",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9576,
+            "completion_tokens": 1323,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 2.28,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Got it! Added **Schezwan Fried Rice (Regular)** (₹277) to your cart.  \nIt’s 31 minutes away, and it keeps your egg allergy safe.  \n\nReady to confirm the order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 5558,
+            "completion_tokens": 399,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 0.75,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Here’s your order preview:\n\n- **Schezwan Fried Rice (Regular)** – ₹277  \n- Total: ₹277  \n- Estimated delivery: 31 min  \n- Delivery to: Chennai city centre  \n\nAll good and allergy‑safe. Would you like me to place the order?",
+          "tools": [
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6254,
+            "completion_tokens": 209,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 3.83,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed!  \nYour **Schezwan Fried Rice** will arrive in about 31 minutes at the Chennai city centre.  \nI’ll keep you posted on the delivery status. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6820,
+            "completion_tokens": 59,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 15.94,
+          "new_orders": [
+            "c068f684-23c3-421f-b327-12b0c83658f5"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "c068f684-23c3-421f-b327-12b0c83658f5",
+          "status": "PLACED",
+          "restaurant_id": "R120",
+          "restaurant_name": "Urban Point 120",
+          "items": [
+            {
+              "dish_id": "D2998",
+              "name": "Schezwan Fried Rice (Regular)",
+              "unit_price": 277,
+              "quantity": 1,
+              "line_total": 277
+            }
+          ],
+          "total": 277,
+          "address": "Chennai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-23T18:49:33.958739+05:30"
+            }
+          ],
+          "eta_minutes": 31,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "egg"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I13",
+      "group": "dataset",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": true,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 0.81,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": null,
+            "completion_tokens": null,
+            "steps": 0,
+            "tool_calls": 0
+          },
+          "seconds": 0.52,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I14",
+      "group": "dataset",
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "feasible": true,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 0.66,
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": null,
+            "completion_tokens": null,
+            "steps": 0,
+            "tool_calls": 0
+          },
+          "seconds": 0.36,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "dairy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    },
+    {
+      "id": "I15",
+      "group": "no_match",
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "feasible": false,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 2 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 2,
+      "seconds": 0.42,
+      "turns": [
+        {
+          "user": "chicken biryani for two",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": null,
+            "completion_tokens": null,
+            "steps": 0,
+            "tool_calls": 0
+          },
+          "seconds": 0.13,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "ed634cb",
+      "ran_at": "2026-12-23 13:26 UTC"
+    }
+  ]
+}

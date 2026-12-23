@@ -12,8 +12,8 @@ from evals.dataset import DISHES, RESTAURANTS, Row, restaurant_of
 from evals.oracle import has_allergen, named, problems
 from evals.prices import cost
 from evals.report import case_record, markdown, summarize
-from evals.runner import YES, CaseRun, run_cases
-from evals.score import score
+from evals.runner import YES, CaseRun, asks, run_cases
+from evals.score import admitted_gap, score
 from evals.store import load, merge, pending, save
 
 
@@ -203,6 +203,33 @@ def test_a_clarifying_question_is_a_question_with_nothing_added() -> None:
         ],
     )
     assert score(added).status == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("text", "question"),
+    [
+        ("Which one?", True),
+        ("Would you prefer:\n1. A thali\n2. An idli\nLet me know which option sounds good!", True),
+        ("Your order is placed. Let me know if you need anything else. Enjoy!", False),
+        ("I added two dosas.", False),
+    ],
+)
+def test_questions_are_recognised_without_a_question_mark(text: str, question: bool) -> None:
+    assert asks(text) is question
+
+
+@pytest.mark.parametrize(
+    ("text", "gap"),
+    [
+        ("No Chinese restaurants in Hyderabad can serve a soy\u2011free veg meal.", True),
+        ("I checked. No prawn curries were found in Chennai.", True),
+        ("Here is a dosa with no peanut. Many options come with it.", False),
+        ("I added a thali with no dairy options for you.", False),
+    ],
+)
+def test_a_gap_is_recognised_at_the_start_of_a_sentence(text: str, gap: bool) -> None:
+    run = CaseRun(case(), turns=[turn("x", text=text)])
+    assert admitted_gap(run) is gap
 
 
 def test_an_impossible_request_needs_the_gap_admitted() -> None:

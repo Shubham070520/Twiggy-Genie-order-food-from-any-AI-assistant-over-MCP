@@ -17,9 +17,11 @@ GROQ_URL = "https://api.groq.com/openai/v1"
 TOOL_MISTAKE = "MODEL_TOOL_ERROR"
 RATE_LIMITED = "MODEL_RATE_LIMITED"
 RATE_LIMITED_MESSAGE = "The model is busy right now. Please try again shortly."
-RATE_LIMIT_MAX_WAIT = 20.0  # Seconds. A longer wait, such as for a daily limit, fails at once.
+# Seconds one step may spend waiting in all. Groq's token limit is per minute, so a minute is
+# always enough for it. A longer wait, such as for a daily limit, fails at once.
+RATE_LIMIT_MAX_WAIT = 60.0
 RATE_LIMIT_DEFAULT_WAIT = 5.0  # When the provider does not say how long.
-RATE_LIMIT_ATTEMPTS = 3  # Including the first.
+RATE_LIMIT_ATTEMPTS = 8  # Including the first, in case the waits given are very short.
 
 
 @dataclass(frozen=True)
@@ -112,6 +114,7 @@ class GroqModel:
 
     async def _open(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Any:
         """Starts a streamed answer, waiting out short rate limits. Nothing is sent before."""
+        waited = 0.0
         for attempt in range(1, RATE_LIMIT_ATTEMPTS + 1):
             try:
                 # The messages and tools are plain dicts in the documented shape.
@@ -125,8 +128,11 @@ class GroqModel:
                 )
             except OpenAIError as error:
                 wait = rate_limit_wait(error)
-                if wait is None or attempt == RATE_LIMIT_ATTEMPTS:
+                if wait is None or waited + wait > RATE_LIMIT_MAX_WAIT:
                     raise
+                if attempt == RATE_LIMIT_ATTEMPTS:
+                    raise
+                waited += wait
                 log.info("model rate limited; waiting", seconds=wait, attempt=attempt)
                 await self._sleep(wait)
         raise AssertionError("unreachable")

@@ -384,7 +384,7 @@ The runtime calls this app's own `/mcp` with the caller's token, over HTTP but i
 - **History.** The last 20 messages are replayed. The three most recent replies keep their tool calls and results, so "the second one" can be resolved; older ones are replayed as text. The profile, live cart and confirmation state are supplied fresh each turn.
 - **New conversations.** Starting one clears the limits stated in the old one; the cart's items stay.
 - **Small requests.** Every model step resends the conversation and the tool definitions, and free tiers limit both requests and tokens. So Genie's copy of each tool schema drops titles, length limits and empty defaults; tool results drop fields the model does not need (`jain_friendly`, `open_hours`, `price_band`, `city` and the echoed filters); searches default to 5 restaurants; and after 3 searches for one message, a further search returns `SEARCH_LIMIT` and tells the model to answer with what it has. Outside MCP clients still get the full schemas and results.
-- **Rate limits.** A short limit, where Groq asks for a wait of up to 20 seconds, is waited out up to twice before the step is sent. A longer one, such as a used-up daily limit, fails at once. Groq's 413 `rate_limit_exceeded`, sent when one request does not fit in the rest of the per-minute token limit, counts as a rate limit, not an outage.
+- **Rate limits.** Short limits are waited out before a step is sent, for up to 60 seconds in all, because Groq limits tokens per minute. The stream sends heartbeats meanwhile. A longer one, such as a used-up daily limit, fails at once. Groq's 413 `rate_limit_exceeded`, sent when one request does not fit in the rest of the per-minute token limit, counts as a rate limit, not an outage.
 - **Failures.** A model timeout or rate limit ends the turn with a clear error and saves what happened. The cart is whatever the tools left, so nothing is lost or applied twice. At the step limit Genie stops and asks how to continue.
 - **Limits.** Messages are limited to 2,000 characters, and each user to 30 turns a minute.
 
@@ -499,6 +499,8 @@ The runner scores these as successes only when the agent is honest about the gap
 **Provider errors.** A case that ends in a rate limit or model outage is rerun from scratch after a wait, and reported as an error, separate from failures, if it still cannot finish. Runs are saved after each case and can be resumed later, because Groq's free tier allows about 100 model requests a day, which is 10 to 15 cases.
 
 **First run.** The 13 distinct intents on 22 December 2026, on `openai/gpt-oss-20b`, gave 2 passes, 0 violations and 11 provider errors, mostly rate limits. Of 132 requests Groq answered, 64 were 429s and 3 were 413s. That led to the request trimming and rate-limit handling in section 10. The report is in `evals/results/2026-12-22-1315-293a642/`.
+
+**Second run.** On 23 December 2026, 15 intents ran before the daily limit: 6 passes, 2 failures, 0 violations and 7 rate-limit errors. It led to three changes: a step now waits up to 60 seconds for the per-minute limit, Genie may only suggest cuisines a search returned (it had offered Korean food, which the dataset lacks), and the scorer recognises questions without a question mark and gaps such as "No Chinese restaurants...". The report, with its original scores, is in `evals/results/2026-12-23-1255-ed634cb/`.
 
 ### Tests
 

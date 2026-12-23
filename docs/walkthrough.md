@@ -39,7 +39,7 @@ Adding to a cart is reversible and changes nothing outside Twiggy, so Genie does
 
 - **A search cap.** After 3 searches for one message, a further search returns `SEARCH_LIMIT`, telling the model to answer with what it has. A test checks this.
 - **Smaller requests.** Genie's copy of each tool schema drops titles, length limits and empty defaults, and its tool results drop fields the model does not use. Measured locally, the tool definitions shrank from 6,986 to 5,874 characters, and a biryani search result from 5,814 to 4,308. Searches default to 5 restaurants. Outside MCP clients still get the full schemas and results.
-- **Rate-limit handling.** A short limit (Groq asks for a wait of 20 seconds or less) is waited out up to twice. A 413 `rate_limit_exceeded` now counts as a rate limit, not an outage. The eval runner reruns a rate-limited case after a pause and can resume a run on a later day.
+- **Rate-limit handling.** A short limit is waited out: at first up to twice for 20 seconds each, and since the second eval run for up to 60 seconds a step, because several cases still ran into the per-minute limit. A 413 `rate_limit_exceeded` now counts as a rate limit, not an outage. The eval runner reruns a rate-limited case after a pause and can resume a run on a later day.
 - **A scoring fix found along the way.** The report's hand-check list judged an error message ("Sorry, I couldn't finish my reply") as Genie admitting there was no match. Errored cases are now left out of that list.
 
 **Not yet measured:** whether I03 now passes on Groq. The rerun is part of the full 40-intent runs, which are spread over several days on the free tier.

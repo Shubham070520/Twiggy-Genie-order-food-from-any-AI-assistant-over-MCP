@@ -7,7 +7,7 @@ The script, so every run of a case says the same things:
    checks for a clarifying question (that is decided by the first reply alone).
 3. If the reply ends waiting for a confirmation (a preview or a second confirmation), send the
    case's next edit if it has one, otherwise "yes".
-4. Otherwise, if the reply asks something (contains "?"), answer with DEFAULT_ANSWER.
+4. Otherwise, if the reply asks something (see `asks`), answer with DEFAULT_ANSWER.
 5. Otherwise stop. At most MAX_TURNS messages are sent.
 
 The final cart and orders are then read from the API; scoring uses that state, not the wording,
@@ -15,6 +15,7 @@ except where a case is about what Genie says (see score.py).
 """
 
 import asyncio
+import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -28,6 +29,17 @@ DEFAULT_ANSWER = "You choose for me, keeping to everything I asked for."
 MAX_TURNS = 6
 # Errors from the model provider rather than from Genie. The case is run again from scratch.
 PROVIDER_ERRORS = frozenset({"MODEL_RATE_LIMITED", "MODEL_TIMEOUT", "MODEL_UNAVAILABLE"})
+# Models often ask without a question mark: "Would you prefer: 1. ... Let me know which one!"
+# "Let me know if you need anything else" is a goodbye, not a question.
+QUESTION = re.compile(
+    r"\?|\bwould you (like|prefer)\b|\bdo you want\b|\bplease (choose|pick|select)\b|"
+    r"\b(let me know|tell me) (which|what|whether)\b",
+    re.IGNORECASE,
+)
+
+
+def asks(text: str) -> bool:
+    return QUESTION.search(text) is not None
 
 
 @dataclass
@@ -68,7 +80,7 @@ async def run_case(api: Api, case: Case) -> CaseRun:
                 break
             if waiting:
                 message = edits.pop(0) if edits else YES
-            elif "?" in turn.text:
+            elif asks(turn.text):
                 message = DEFAULT_ANSWER
             else:
                 break

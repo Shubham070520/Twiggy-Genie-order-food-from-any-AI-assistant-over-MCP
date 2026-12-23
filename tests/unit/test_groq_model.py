@@ -8,6 +8,7 @@ from openai import APIStatusError, RateLimitError
 
 from twiggy.agent.model import (
     RATE_LIMIT_ATTEMPTS,
+    RATE_LIMIT_MAX_WAIT,
     RATE_LIMITED,
     GroqModel,
     ModelError,
@@ -91,6 +92,18 @@ async def test_a_long_or_repeated_rate_limit_is_reported_as_busy() -> None:
         await answer(model)
     assert error.value.code == RATE_LIMITED
     assert len(calls) == RATE_LIMIT_ATTEMPTS
+
+
+async def test_a_step_waits_out_a_full_minute_but_no_longer() -> None:
+    # Several waits in a row, as when each step needs most of the per-minute token limit.
+    model, waits, _ = model_failing([limited(retry_after="18") for _ in range(3)])
+    assert isinstance((await answer(model))[-1], Reply)
+    assert waits == [18, 18, 18]
+
+    model, waits, _ = model_failing([limited(retry_after="25") for _ in range(3)])
+    with pytest.raises(ModelError):
+        await answer(model)
+    assert sum(waits) == 50 <= RATE_LIMIT_MAX_WAIT
 
 
 async def test_a_request_too_large_for_the_limit_is_busy_not_unreachable() -> None:
