@@ -152,6 +152,52 @@ async def test_gen_17_hidden_count_explains_an_empty_search(engine: AsyncEngine)
     assert result.hidden_count > 0
 
 
+async def test_an_empty_search_says_whether_relaxing_a_limit_would_help(
+    engine: AsyncEngine,
+) -> None:
+    mumbai = await new_shopper(engine, Diet.VEG, ["tree_nut"], city=City.MUMBAI)
+    nowhere = await search(engine, mumbai, query="dessert", max_price=150)
+    assert nowhere.empty_reason is not None
+    assert "at any price" in nowhere.empty_reason
+
+    user = await new_shopper(engine, Diet.VEG)
+    found = await search(engine, user, query="dosa", limit=20)
+    assert found.empty_reason is None
+    dosas = [
+        d for r in found.restaurants for d in (await menu(engine, user, r.id, query="dosa")).dishes
+    ]
+    for tight in ({"max_price": 1}, {"max_eta_minutes": 1}, {"max_price": 1, "min_rating": 5}):
+        reason = (await search(engine, user, query="dosa", **tight)).empty_reason
+        assert reason is not None
+        assert f"The cheapest costs \u20b9{min(d.price for d in dosas)} " in reason
+        assert f"takes {min(d.eta_minutes or 999 for d in dosas)} minutes" in reason
+
+
+@pytest.mark.parametrize(
+    ("filters", "named"),
+    [
+        ({"query": "dessert", "max_price": 150}, "\u201cdessert\u201d"),
+        ({"cuisine": "Desserts"}, "\u201cDesserts\u201d"),
+        ({"query": "sushi"}, None),  # Not a dish we know, so it may not be a dish at all.
+        ({"query": "light lunch"}, None),
+        ({"query": "dosa", "max_price": 1}, None),  # Dearer dosas exist.
+    ],
+)
+async def test_only_known_food_with_no_match_at_any_price_is_unavailable(
+    engine: AsyncEngine, filters: dict[str, object], named: str | None
+) -> None:
+    user = await new_shopper(engine, city=City.MUMBAI)
+    sentence = (await search(engine, user, **filters)).unavailable
+    assert (sentence is None) if named is None else (named in (sentence or ""))
+
+
+async def test_unsafe_dishes_never_count_as_a_reason_to_relax(engine: AsyncEngine) -> None:
+    user = await new_shopper(engine, allergens=["shellfish"], city=City.CHENNAI)
+    reason = (await search(engine, user, query="prawn curry", max_price=1)).empty_reason
+    assert reason is not None
+    assert "at any price" in reason
+
+
 @pytest.mark.parametrize("diet", Diet)
 async def test_menus_hide_and_count_unsafe_dishes(engine: AsyncEngine, diet: Diet) -> None:
     user = await new_shopper(engine, diet, ["dairy"])

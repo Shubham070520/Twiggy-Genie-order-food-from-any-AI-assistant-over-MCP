@@ -3,7 +3,7 @@
 Queries are compared in Python and never become part of an SQL pattern.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from twiggy.domain.records import DishRecord
 from twiggy.domain.text import words
@@ -62,6 +62,12 @@ def dish_matches(wanted: Sequence[str], dish: DishRecord, cuisine: str) -> bool:
         _has_word(word, present) or (word in _DESCRIBES and _DESCRIBES[word](dish))
         for word in wanted
     )
+
+
+def all_known(wanted: Sequence[str], names: Iterable[str]) -> bool:
+    """True if every word appears in some dish or cuisine name, so "dessert" but not "light"."""
+    present = {word for name in names for word in words(name)}
+    return bool(wanted) and all(_has_word(word, tuple(present)) for word in wanted)
 
 
 def _has_word(wanted: str, present: Sequence[str]) -> bool:

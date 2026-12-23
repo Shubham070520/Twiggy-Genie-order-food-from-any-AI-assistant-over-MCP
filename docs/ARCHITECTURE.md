@@ -238,10 +238,10 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 
 | Tool | Main inputs | Main outputs |
 |---|---|---|
-| `search_restaurants` | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens`, `include_closed`, `limit` | `restaurants[]` with `matching_dishes[]`, `hidden_count`, `applied_constraints`, `applied_filters`, `warnings[]` |
+| `search_restaurants` | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens`, `include_closed`, `limit` | `restaurants[]` with `matching_dishes[]`, `hidden_count`, `applied_constraints`, `applied_filters`, `warnings[]`, `empty_reason`, `unavailable` |
 | `get_menu` | `restaurant_id`, optional dish filters | `restaurant`, `dishes[]`, `hidden_count` |
 | `add_to_cart` | `dish_id`, `quantity`, `constraints`, `replace_cart` | `cart` |
-| `view_cart` | none | `cart` with items, total, ETA, `problems[]` that block ordering, and `warnings[]` that do not |
+| `view_cart` | none | `cart` with items and their allergens, total, ETA, `problems[]` that block ordering, and `warnings[]` that do not |
 | `preview_order` | none | `confirmation_id`, `expires_at`, `cart`, `total`, `eta_minutes`, `address`, `warnings[]`, `needs_second_confirmation` |
 | `place_order` | `confirmation_id` | `status: "placed"` and `order`, or `status: "confirmation_required"` and a new `confirmation_id` |
 | `track_order` | `order_id` (default: latest) | `order` with `status`, `history[]`, `eta_minutes`; `other_active_order_ids[]` |
@@ -253,6 +253,7 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 Behaviours worth noting:
 
 - **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly. In search it counts dishes that matched the request but are unsafe; in a menu it counts every unsafe dish.
+- **An empty search says why.** `empty_reason` tells the agent whether relaxing the price, time, spice or rating would find something safe, with the lowest price and shortest time, or that nothing matches at any price. Without it, Genie kept offering to raise a budget for dishes the city does not have. If the search was for a dish or cuisine the catalogue knows, `unavailable` holds a sentence for the user. Genie's runtime puts it at the start of the reply when the search used the user's own words, so saying so does not depend on the model.
 - **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet, a lower maximum total or a shorter delivery time, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
 - **A refused dish still teaches the cart.** If an add is refused, any allergen or diet stated with it is saved anyway. Otherwise "I'm allergic to peanuts, add the chikki" would be refused, and the next add could still bring peanuts. Price and time limits are not saved in that case.
 - **How long constraints last:** placing an order clears the stated price and time limits but keeps allergen and diet constraints for the rest of the conversation. Starting a new conversation in the web app clears them. The server cannot see where a conversation ends in other MCP clients, so there they lapse after 24 hours without a cart change. Profile rules always apply.
@@ -496,11 +497,13 @@ The runner scores these as successes only when the agent is honest about the gap
 
 **Honest numbers.** Each report records the exact Groq model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
 
-**Provider errors.** A case that ends in a rate limit or model outage is rerun from scratch after a wait, and reported as an error, separate from failures, if it still cannot finish. Runs are saved after each case and can be resumed later, because Groq's free tier allows about 100 model requests a day, which is 10 to 15 cases.
+**Provider errors.** A case that ends in a rate limit or model outage is rerun from scratch after a wait, and reported as an error, separate from failures, if it still cannot finish. Runs are saved after each case and can be resumed later, because Groq's free tier allows 100 requests and 200,000 tokens a day. A case uses about 24,000 tokens, so that is roughly 8 cases a day. Resuming scores the finished cases again with the current rules, so one report never mixes two sets of rules.
 
 **First run.** The 13 distinct intents on 22 December 2026, on `openai/gpt-oss-20b`, gave 2 passes, 0 violations and 11 provider errors, mostly rate limits. Of 132 requests Groq answered, 64 were 429s and 3 were 413s. That led to the request trimming and rate-limit handling in section 10. The report is in `evals/results/2026-12-22-1315-293a642/`.
 
 **Second run.** On 23 December 2026, 15 intents ran before the daily limit: 6 passes, 2 failures, 0 violations and 7 rate-limit errors. It led to three changes: a step now waits up to 60 seconds for the per-minute limit, Genie may only suggest cuisines a search returned (it had offered Korean food, which the dataset lacks), and the scorer recognises questions without a question mark and gaps such as "No Chinese restaurants...". The report, with its original scores, is in `evals/results/2026-12-23-1255-ed634cb/`.
+
+**Third run.** On 23 December 2026, on `2c87608`, the first 22 intents finished before the daily token limit, with 0 violations. The scorer of the time passed 21, but a hand check found four of those were poor: Genie said Dal Makhani, which contains dairy, had no allergens (I17), offered to relax a soy allergy (I10), and offered a higher budget where nothing matches at any price (I05, I20). The cart had never told Genie what a dish contains. Cart items now list their allergens, empty searches carry `empty_reason`, and the scorer fails all three mistakes. It also accepts "I can't add..." as admitting a gap (I12). Scored again, those 22 have 18 passes and 4 failures. Rerun on the fixed version, 4 of these 5 passed; I20 still offered a dearer dessert once, so `empty_reason` now says outright not to. Resumed with the fixes, the run finished all 40: 30 passes, 10 failures and 0 violations under the current scoring. Of the 18 that ran with the fixes, 12 passed. I28 and I37 failed because Groq rejected two badly written tool calls in a row, I34 because Genie still offered a higher price where nothing matches, and I31 and I33 because it offered other dishes without saying the requested one is not available. In I23 Genie called two dishes with dairy "dairy-free". Since better instructions had not been enough, the app now does more itself: the preview card shows each dish's allergens from the dataset, the runtime says when something is not available, and a badly written tool call is retried twice. The scorer now checks allergen claims about every dish a reply names. The report is in `evals/results/2026-12-23-1447-2c87608/`.
 
 ### Tests
 

@@ -2,7 +2,8 @@
 
 A results folder holds run-1.json, run-2.json and so on, plus summary.md. Resuming a folder runs
 only the cases each run has not finished: those missing, and those that ended in an error. Each
-case keeps the commit and time it ran at, so a mix of commits is visible in the report.
+case keeps the commit and time it ran at, so a mix of commits is visible in the report. Finished
+cases are scored again with the current rules, so that one report never mixes two sets of rules.
 """
 
 import json
@@ -11,7 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from evals.cases import Case
-from evals.report import markdown, summarize
+from evals.client import ToolUse, Turn
+from evals.report import case_record, markdown, summarize
+from evals.runner import YES, CaseRun
+from evals.score import score
 
 Record = dict[str, Any]
 
@@ -22,6 +26,32 @@ def load(folder: Path) -> tuple[dict[str, Any], list[list[Record]]]:
         raise SystemExit(f"no saved runs in {folder}")
     bodies = [json.loads(f.read_text(encoding="utf-8")) for f in files]
     return dict(bodies[0]["meta"]), [list(body["cases"]) for body in bodies]
+
+
+def rescore(cases: Sequence[Case], records: Sequence[Record]) -> list[Record]:
+    """Finished records judged by the current rules, from the conversation they saved."""
+    known = {c.id: c for c in cases}
+    result: list[Record] = []
+    for record in records:
+        if record["status"] == "ERROR" or record["id"] not in known:
+            result.append(record)
+            continue
+        run = CaseRun(
+            known[record["id"]],
+            cart=record["cart"],
+            orders=record["orders"],
+            attempts=record["attempts"],
+            seconds=record["seconds"],
+        )
+        waiting = False
+        for saved in record["turns"]:
+            tools = [ToolUse(**tool) for tool in saved["tools"]]
+            turn = Turn(**{**saved, "tools": tools})
+            turn.after_preview = waiting and turn.user == YES
+            waiting = turn.awaiting_confirmation
+            run.turns.append(turn)
+        result.append(record | case_record(run, score(run)))
+    return result
 
 
 def pending(cases: Sequence[Case], records: Sequence[Record]) -> list[Case]:

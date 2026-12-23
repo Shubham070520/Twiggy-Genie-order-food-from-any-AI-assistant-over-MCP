@@ -589,6 +589,9 @@ h1.brand {
   justify-content: space-between;
   gap: 1rem;
 }
+.preview .contents {
+  display: block;
+}
 .preview-total,
 .cart-total {
   display: flex;

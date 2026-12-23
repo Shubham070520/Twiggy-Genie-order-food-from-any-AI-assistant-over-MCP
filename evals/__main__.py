@@ -24,7 +24,7 @@ from evals.client import Api
 from evals.report import case_record, summarize
 from evals.runner import CaseRun, run_cases
 from evals.score import score
-from evals.store import Record, load, merge, pending, save
+from evals.store import Record, load, merge, pending, rescore, save
 
 RESULTS = Path(__file__).resolve().parent / "results"
 
@@ -139,6 +139,7 @@ def main() -> None:
     if args.resume:
         folder = args.resume
         meta, old_runs = load(folder)
+        old_runs = [rescore(all_cases(), records) for records in old_runs]
         meta |= {"updated": now, "dirty": meta.get("dirty", False) or dirty}
     else:
         folder = args.out / f"{started.strftime('%Y-%m-%d-%H%M')}-{commit}"

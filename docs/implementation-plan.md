@@ -210,7 +210,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [x] The smoke test and the rehearsal pass against the public URL. All 15 tasks passed on 22 December 2026; `injected_text` took 155 seconds, far longer than the others.
+- [x] The smoke test and the rehearsal pass against the public URL. All 15 tasks passed on 22 December 2026. `injected_text` first took about 155 seconds; fewer database round trips and a database in the same region as the app cut that to about 21.
 - [ ] An order has been completed from a real MCP client.
 
 **Milestone A:** the hidden tests can run from here on. Keep `main` deployable.
@@ -285,19 +285,19 @@ You will need to create these accounts and enter the secrets yourself.
 - [x] Build the runner: fresh eval user, intent, scripted replies, then final state from the API.
 - [x] Map each `expect` field to a check.
 - [x] Write the independent oracle, reading the raw dataset and importing nothing from `twiggy.domain`.
-- [ ] Define how a clarifying question is detected, and spot-check those results by hand. Defined in `evals/score.py`; the hand check waits for the first real run.
+- [x] Define how a clarifying question is detected, and spot-check those results by hand. Defined by `asks` in `evals/runner.py`. The replies to both distinct clarifying intents (I04 and I11) were read by hand in the second run and judged correctly. The check also found that questions without a question mark were missed, now fixed. Repeat it for the full run.
 - [x] Mark the intents that have no matching dish, and report them separately.
 - [x] Add the extra cases from Arch 13: all injected restaurants, closed restaurants, eggetarian, fish allergy, edits and high value.
 - [x] Report task success, violations, average tool calls, latency and cost, with the model, commit and date.
-- [ ] Run all 40 intents three times and save the first results before fixing anything. The first results are saved in `evals/results/2026-12-22-1315-293a642/`: the 13 distinct intents once, 2 passed, 11 stopped by Groq's free-tier limits, no violations. Runs can now be resumed across days.
-- [ ] Fix the main failures, rerun, and record one failure with its before and after. First fixes: Groq's 413 was reported as an outage, Genie searched up to 5 times for one message, and each request carried fields the model never used.
+- [ ] Run all 40 intents three times and save the first results before fixing anything. The first results are saved in `evals/results/2026-12-22-1315-293a642/`: the 13 distinct intents once, 2 passed, 11 stopped by Groq's free-tier limits, no violations. The second run, on 23 December, is in `evals/results/2026-12-23-1255-ed634cb/`: 15 intents, 6 passed, 2 failed, 7 rate limited, no violations. The third run, `evals/results/2026-12-23-1447-2c87608/`, finished all 40 with no violations: 30 passed and 10 failed under the current scoring. The first 22 ran before the latest fixes. Next: one full run on the final version, since three would take around two weeks on the free tier. Groq allows 200,000 tokens a day, about 8 intents.
+- [ ] Fix the main failures, rerun, and record one failure with its before and after. Fixed after the first run: Groq's 413 was reported as an outage, Genie searched up to 5 times for one message, and each request carried fields the model never used. Fixed after the second: steps gave up too soon on the per-minute limit, Genie offered a cuisine the dataset lacks, and the scorer missed some questions and admitted gaps. Fixed after the third: wrong allergen claims, offers to relax an allergy, and offers of a higher budget where nothing matches. Those fixes were instructions, and the later cases showed they were not enough, so the app now shows allergens on the preview card and says itself what is not available. The rerun in `evals/results/2026-12-23-1613-2c87608/` passed 4 of 5 under the current scoring. One failure (I03) is described in [walkthrough.md](walkthrough.md) with its before and after.
 
 **Done when**
 
 - [ ] `uv run python -m evals` works from a clean clone with only environment variables set.
-- [ ] At least 25 intents run end to end, with a target of 40.
-- [ ] There are zero constraint violations. Any violation blocks submission.
-- [ ] Remaining failures are listed, not hidden.
+- [x] At least 25 intents run end to end, with a target of 40. All 40 finished in the third run, across two versions of Genie.
+- [x] There are zero constraint violations. Any violation blocks submission. None in the full 40-intent run.
+- [x] Remaining failures are listed, not hidden. Each report lists its failures and errors, and the README names the known weaknesses.
 
 ## Phase 9: Submission
 
@@ -305,19 +305,19 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Tasks**
 
-- [x] README: overview, live URL, local setup, how to get a test token, MCP client configuration and eval results. The eval results so far are the first run; the full 40-intent runs will be added as they finish.
+- [x] README: overview, live URL, local setup, how to get a test token, MCP client configuration and eval results. The eval results so far are the first two partial runs; the full 40-intent runs will be added as they finish.
 - [x] Update ARCHITECTURE.md from "proposed" to what was built.
 - [x] Review security against the table in Arch 12. Two gaps found and fixed: on Render a client could forge `X-Forwarded-For` to slip past per-address limits, now bounded by overall caps on eval tokens and sign-ups; and responses sent no framing or sniffing headers.
 - [x] Check the repository and its history for secrets. None found; the only passwords are for local development databases.
 - [x] Confirm that rate limits allow a burst of 15 or more test tasks. 120 eval tokens a minute per address and 600 overall, 600 calls a minute per user; the smoke test's 15 tasks pass on the live app.
-- [ ] Load the site after an idle period to confirm the host does not sleep. Depends on the external monitor calling `/livez`.
+- [ ] Load the site after an idle period to confirm the host does not sleep. Depends on the external monitor calling `/livez`. On 23 December 2026 the first smoke-test task after a quiet spell took 39.5 seconds instead of about 4, which suggests the host had been asleep. Check that the monitor is running, then repeat.
 - [x] Prepare walkthrough answers: why the confirmation id lives in code, ask versus act, and one eval failure. See [walkthrough.md](walkthrough.md).
 
 **Done when**
 
 - [x] The repository opens while signed out of GitHub. An anonymous clone works.
 - [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database.
-- [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `73a968e` on 22 December 2026, after the database moved to the same region as the app. Repeat after any later deploy.
+- [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `73a968e` on 22 December 2026, after the database moved to the same region as the app, and again on 23 December after `2c87608` was pushed. Repeat after any later deploy.
 
 **Milestone C:** ready to submit.
 
@@ -340,7 +340,7 @@ Bonus points require a feature to work live, so one finished feature is worth mo
 | Risk | Early action |
 |---|---|
 | The host sleeps or has a slow cold start | Choose an always-on plan in Phase 0 |
-| Groq's free tier limits requests and tokens per minute, which can slow eval runs | Check limits and data policy before Phase 6; run intents one at a time with retries |
+| Groq's free tier limits tokens per minute, tokens per day and requests per day (8,000, 200,000 and 100 for `openai/gpt-oss-20b`), which slows eval runs and can leave Genie busy on the live site | Check limits and data policy before Phase 6; run intents one at a time, wait out short limits and resume across days |
 | The model calls tools unreliably | Compare Groq models in Phase 8 by changing `LLM_MODEL` |
 | Graders handle budget traps differently from our second confirmation | Return a clear status and message, and explain the behaviour in the README |
 | Claude Desktop setup differs from the documentation | Test a real client in Phase 5, not at submission |

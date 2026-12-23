@@ -44,6 +44,7 @@ class CartItemView(BaseModel):
     quantity: int
     line_total: int
     spice_level: int
+    allergens: list[str] = Field(description="Tracked allergens this dish contains.")
     conflict: Problem | None = Field(description="Set if this dish must be removed to order.")
 
 
@@ -169,6 +170,7 @@ def cart_view(state: CartState, speed_kmph: float) -> CartView:
                 quantity=line.quantity,
                 line_total=line.dish.price * line.quantity,
                 spice_level=line.dish.spice_level,
+                allergens=list(line.dish.allergens),
                 conflict=conflict(line.dish, limits),
             )
             for line in state.lines

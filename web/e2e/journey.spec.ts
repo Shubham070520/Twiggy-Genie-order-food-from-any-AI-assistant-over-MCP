@@ -28,6 +28,7 @@ test('sign up, order through chat, confirm and see it delivered', async ({ page 
   const preview = page.getByRole('region', { name: 'Order preview' });
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('Masala Dosa');
+  await expect(preview).toContainText(/Contains |None of the allergens we track/);
   await expect(page.getByText('Shall I place it?')).toBeVisible();
 
   // The tool trace opens to show each step.

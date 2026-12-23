@@ -31,6 +31,7 @@ from twiggy.agent.model import (
 )
 from twiggy.domain import accounts, cart, conversations
 from twiggy.domain.conversations import StoredMessage, TurnStart
+from twiggy.domain.matching import search_words
 from twiggy.domain.shop import Shop
 from twiggy.domain.types import MessageRole
 
@@ -52,13 +53,22 @@ MAX_SEARCHES = 3
 _SCHEMA_NOISE = frozenset({"title", "maxLength", "minLength", "maxItems", "minItems"})
 # Result fields the model does not need: the diet and city are already applied, and the
 # filters it sent are echoed back. The web app still gets the full result.
-_RESULT_NOISE = frozenset({"jain_friendly", "open_hours", "price_band", "city", "applied_filters"})
+# `unavailable` reaches it as part of UNAVAILABLE_NOTE instead.
+_RESULT_NOISE = frozenset(
+    {"jain_friendly", "open_hours", "price_band", "city", "applied_filters", "unavailable"}
+)
+# Groq rejects a tool call the model wrote badly. Asking again usually works.
+MODEL_TRIES = 3
 
 STEP_LIMIT_TEXT = (
     "I've taken several steps without finishing, so I've stopped to check with you. "
     "The cart shows where things stand. How would you like to continue?"
 )
 EMPTY_REPLY_TEXT = "Sorry, I didn't catch that. Could you say it another way?"
+UNAVAILABLE_NOTE = (
+    "The app starts your reply to the user with this: {} Do not repeat it, and do not offer a "
+    "higher price or a longer time for it. Only offer dishes that another search returns."
+)
 REPLY_NUDGE = "Reply to the user now, in a sentence or two, based on the tool results above."
 
 
@@ -91,6 +101,9 @@ class _Gate:
     # The preview card shown by the latest tool call, saved so a reloaded page can show it again.
     card: dict[str, Any] | None = None
     searches: int = 0
+    # Said by the app before the reply, so that it does not depend on the model.
+    unavailable: str | None = None
+    told: str = ""
 
 
 @dataclass
@@ -271,13 +284,13 @@ class Genie:
 
         nudged = False
         for _ in range(self._max_steps):
-            reply = await self._ask(messages, _specs(tools, gate.can_place), emit)
+            reply = await self._ask(messages, _specs(tools, gate.can_place), gate, emit)
             record.usage.add(reply.usage)
             step: dict[str, Any] = {"text": reply.text, "calls": []}
             record.steps.append(step)
             if not reply.tool_calls:
                 if reply.text.strip():
-                    return reply.text
+                    return gate.told + reply.text
                 if not nudged and record.tool_calls:
                     # Some models stop after a tool call without saying anything. Ask once.
                     nudged = True
@@ -292,6 +305,8 @@ class Genie:
                 record.tool_calls += 1
                 gate.card = None
                 result, ends_turn = await self._execute(client, tools, call, gate, emit)
+                if call.name == "search_restaurants":
+                    _note_unavailable(turn.message, call, gate, result)
                 step["calls"].append(
                     {
                         "id": call.id,
@@ -320,9 +335,10 @@ class Genie:
         self,
         messages: list[dict[str, Any]],
         specs: list[dict[str, Any]],
+        gate: _Gate,
         emit: Callable[[Event | None], None],
     ) -> Reply:
-        for attempt in (1, 2):
+        for attempt in range(1, MODEL_TRIES + 1):
             reply: Reply | None = None
             wrote = False
             try:
@@ -330,11 +346,14 @@ class Genie:
                     if isinstance(piece, Reply):
                         reply = piece
                     else:
+                        if gate.unavailable and not gate.told:
+                            gate.told = f"{gate.unavailable}\n\n"
+                            emit(Event("text_delta", {"text": gate.told}))
                         wrote = True
                         emit(Event("text_delta", {"text": piece}))
             except ModelError as error:
-                if error.code == TOOL_MISTAKE and attempt == 1 and not wrote:
-                    continue  # Nothing reached the user yet, so ask once more.
+                if error.code == TOOL_MISTAKE and attempt < MODEL_TRIES and not wrote:
+                    continue  # Nothing reached the user yet, so ask again.
                 raise
             if reply is None:
                 raise ModelError("MODEL_UNAVAILABLE", "The model gave no answer.")
@@ -433,6 +452,26 @@ class Genie:
             gate.placed_order = (output.get("order") or {}).get("id")
             emit(Event("cart_updated", {"cart": await _structured(client, "view_cart", {})}))
         return None
+
+
+def _note_unavailable(message: str, call: ToolCall, gate: _Gate, result: _Result) -> None:
+    """Has the app say that what the user asked for is not available.
+
+    Only when the search used the user's own words: the model also tries guesses of its own.
+    """
+    sentence = (result.structured or {}).get("unavailable")
+    if not sentence:
+        return
+    arguments = parse_arguments(call.arguments) or {}
+    asked = search_words(f"{arguments.get('cuisine') or ''} {arguments.get('query') or ''}")
+    if not set(asked) <= set(search_words(message)):
+        return
+    gate.unavailable = gate.unavailable or sentence
+    result.text = json.dumps(
+        {**for_model(result.structured), "app_note": UNAVAILABLE_NOTE.format(sentence)},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
 
 
 async def _call(client: Client, name: str, arguments: dict[str, Any]) -> _Result:

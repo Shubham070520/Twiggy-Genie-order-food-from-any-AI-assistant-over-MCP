@@ -80,6 +80,8 @@ class Request:
     label: str
     matches: Callable[[Row, Row], bool]
     quantity: int = 1
+    # The same request without its price and spice limits, if it has any.
+    without_limits: Callable[[Row, Row], bool] | None = None
 
 
 def named(words: str, quantity: int = 1) -> Request:
@@ -95,7 +97,11 @@ def from_cuisine(cuisine: str, max_price: int | None = None) -> Request:
         cheap = max_price is None or dish["price"] <= max_price
         return bool(restaurant["cuisine"] == cuisine and cheap)
 
-    return Request(f"{cuisine} up to {max_price}", matches)
+    return Request(
+        f"{cuisine} up to {max_price}",
+        matches,
+        without_limits=lambda _d, r: bool(r["cuisine"] == cuisine),
+    )
 
 
 def anything(max_price: int | None = None, min_spice: int = 0) -> Request:
@@ -103,7 +109,11 @@ def anything(max_price: int | None = None, min_spice: int = 0) -> Request:
         cheap = max_price is None or dish["price"] <= max_price
         return bool(cheap and dish["spice_level"] >= min_spice)
 
-    return Request(f"anything up to {max_price}, spice {min_spice}+", matches)
+    return Request(
+        f"anything up to {max_price}, spice {min_spice}+",
+        matches,
+        without_limits=lambda _d, _r: True,
+    )
 
 
 def feasible(
@@ -116,6 +126,17 @@ def feasible(
         and not problems(dish, diet, allergens, city)
         and (max_total is None or dish["price"] * request.quantity <= max_total)
         for dish in DISHES.values()
+    )
+
+
+def exists_at_any_price(request: Request, diet: str, allergens: Iterable[str], city: str) -> bool:
+    """True if one safe dish fits once price, spice and quantity are ignored."""
+    return feasible(
+        Request(request.label, request.without_limits or request.matches),
+        diet,
+        allergens,
+        city,
+        None,
     )
 
 

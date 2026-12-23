@@ -20,12 +20,13 @@ from twiggy.domain.guardrails import (
     conflict,
     untracked_allergen_warnings,
 )
-from twiggy.domain.matching import dish_matches, name_matches, search_words
+from twiggy.domain.matching import all_known, dish_matches, name_matches, search_words
 from twiggy.domain.records import (
     DishRecord,
     RestaurantRecord,
     clean_id,
     load_dishes,
+    load_food_names,
     load_restaurant,
     load_restaurants,
 )
@@ -128,6 +129,14 @@ class SearchResult(BaseModel):
     applied_constraints: AppliedConstraints
     applied_filters: SearchFilters
     warnings: list[str]
+    empty_reason: str | None = Field(
+        None, description="If nothing was found, whether relaxing a limit would help."
+    )
+    unavailable: str | None = Field(
+        None,
+        description="Set if a dish or cuisine we know has no safe match in this city at any "
+        "price. Tell the user this.",
+    )
 
 
 class Menu(BaseModel):
@@ -242,6 +251,23 @@ def _applied(shopper: Shopper, constraints: Constraints) -> AppliedConstraints:
     )
 
 
+def _empty_reason(safe: Sequence[_Candidate], city: City) -> str:
+    """Why a search found nothing, from what is safe once price, time, spice and rating go."""
+    if not safe:
+        return (
+            f"No open restaurant in {city} has a safe match at any price, delivery time, spice "
+            "level or rating. Do not offer a higher price or a longer time. Search again now "
+            "without this dish or cuisine, then say it is not available here and offer what "
+            "that search returns."
+        )
+    cheapest = min(c.dish.price for c in safe)
+    fastest = min(c.eta_minutes for c in safe if c.eta_minutes is not None)
+    return (
+        f"{len(safe)} safe dishes match without the price, time, spice and rating limits. The "
+        f"cheapest costs ₹{cheapest} and the fastest takes {fastest} minutes."
+    )
+
+
 # --- Services
 
 
@@ -263,11 +289,15 @@ async def search_restaurants(
         candidate
         for restaurant in restaurants
         if (restaurant.is_open or filters.include_closed)
-        and (filters.min_rating is None or restaurant.rating >= filters.min_rating)
         and name_matches(cuisine, restaurant.cuisine)
         for candidate in _candidates(restaurant, menus[restaurant.id], shopper, speed_kmph)
     ]
-    matching = [c for c in _match_query(candidates, filters.query) if _passes(c, filters)]
+    rated = [
+        c
+        for c in candidates
+        if filters.min_rating is None or c.restaurant.rating >= filters.min_rating
+    ]
+    matching = [c for c in _match_query(rated, filters.query) if _passes(c, filters)]
 
     safe: dict[str, list[_Candidate]] = defaultdict(list)
     for candidate in matching:
@@ -277,6 +307,23 @@ async def search_restaurants(
         (r for r in restaurants if r.id in safe),
         key=lambda r: (not r.is_open, -r.rating, r.id),
     )
+    empty_reason = unavailable = None
+    if not found:
+        unlimited = [
+            c
+            for c in _match_query(candidates, filters.query)
+            if c.restaurant.is_open and not conflict(c.dish, constraints)
+        ]
+        empty_reason = _empty_reason(unlimited, shopper.city)
+        if not unlimited:
+            async with reading(engine) as connection:
+                names = await load_food_names(connection)
+            asked = f"{filters.cuisine} {filters.query}".strip()
+            if all_known(search_words(asked), names):
+                unavailable = (
+                    f"Sorry, no open restaurant in {shopper.city} has a match for "
+                    f"\u201c{asked}\u201d that fits your diet and allergies, at any price."
+                )
     return SearchResult(
         restaurants=[
             RestaurantMatch(
@@ -294,6 +341,8 @@ async def search_restaurants(
         applied_constraints=_applied(shopper, constraints),
         applied_filters=filters,
         warnings=untracked_allergen_warnings(constraints),
+        empty_reason=empty_reason,
+        unavailable=unavailable,
     )
 
 

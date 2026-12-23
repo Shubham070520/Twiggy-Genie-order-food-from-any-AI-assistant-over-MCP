@@ -125,6 +125,13 @@ async def load_dishes(connection: AsyncConnection, where: ColumnElement[bool]) -
     return [dish_record(row) for row in rows]
 
 
+async def load_food_names(connection: AsyncConnection) -> set[str]:
+    """Every dish and cuisine name, in all cities."""
+    dishes = await connection.scalars(select(Dish.name).distinct())
+    cuisines = await connection.scalars(select(Restaurant.cuisine).distinct())
+    return {*dishes, *cuisines}
+
+
 def clean_id(value: str) -> str:
     """Ids are matched without regard to case. NUL is removed because Postgres rejects it."""
     return value.replace("\0", "").strip().upper()

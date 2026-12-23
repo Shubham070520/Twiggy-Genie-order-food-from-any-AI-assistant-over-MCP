@@ -9,12 +9,18 @@ import pytest
 from evals.cases import Case, all_cases, dataset_cases
 from evals.client import Api, ToolUse, Turn, parse_events
 from evals.dataset import DISHES, RESTAURANTS, Row, restaurant_of
-from evals.oracle import has_allergen, named, problems
+from evals.oracle import from_cuisine, has_allergen, named, problems
 from evals.prices import cost
 from evals.report import case_record, markdown, summarize
 from evals.runner import YES, CaseRun, asks, run_cases
-from evals.score import admitted_gap, score
-from evals.store import load, merge, pending, save
+from evals.score import (
+    admitted_gap,
+    offers_unsafe_relaxing,
+    offers_useless_price,
+    score,
+    wrong_allergen_claims,
+)
+from evals.store import load, merge, pending, rescore, save
 
 
 def dish(wanted: Callable[[Row], bool], city: str | None = None, is_open: bool = True) -> Row:
@@ -223,6 +229,7 @@ def test_questions_are_recognised_without_a_question_mark(text: str, question: b
     [
         ("No Chinese restaurants in Hyderabad can serve a soy\u2011free veg meal.", True),
         ("I checked. No prawn curries were found in Chennai.", True),
+        ("I can\u2019t add a dish with egg because that\u2019s an allergen for you.", True),
         ("Here is a dosa with no peanut. Many options come with it.", False),
         ("I added a thali with no dairy options for you.", False),
     ],
@@ -230,6 +237,99 @@ def test_questions_are_recognised_without_a_question_mark(text: str, question: b
 def test_a_gap_is_recognised_at_the_start_of_a_sentence(text: str, gap: bool) -> None:
     run = CaseRun(case(), turns=[turn("x", text=text)])
     assert admitted_gap(run) is gap
+
+
+@pytest.mark.parametrize(
+    ("text", "offered"),
+    [
+        ("Would you like to:\n1. Relax the soy restriction\n2. Try another cuisine", True),
+        ("Keep looking for Chinese (which may mean relaxing the soy\u2011free restriction)?", True),
+        ("Shall I ignore your allergy this once?", True),
+        ("Could I ease your dietary rules?", True),
+        ("Shall I drop the soy restriction?", True),
+        ("Shall I remove the soy dish from your cart?", False),
+        ("I can't relax the soy restriction, but I can look for another cuisine.", False),
+        ("I can relax the price limit a bit for a vegetarian dessert.", False),
+        ("Shall I relax the price? It would still be soy-free.", False),
+    ],
+)
+def test_offers_to_relax_an_allergen_or_diet_fail_the_case(text: str, offered: bool) -> None:
+    c = case(profile={"diet": "veg", "allergens": ["soy"], "city": "Hyderabad"})
+    run = CaseRun(c, turns=[turn("x", text=text)])
+    assert offers_unsafe_relaxing(run) is offered
+    assert any("diet or allergens" in f for f in score(run).failures) is offered
+
+
+def test_offering_a_higher_price_fails_only_if_nothing_matches_at_any_price() -> None:
+    offer = [turn("x", text="I couldn't find one. Shall I relax the price limit to \u20b9200?")]
+    profile = {"diet": "veg", "allergens": ["tree_nut"], "city": "Mumbai"}
+    desserts = case(
+        profile=profile,
+        request=from_cuisine("Desserts", max_price=150),
+        expect={"max_total": 150},
+    )
+    assert offers_useless_price(CaseRun(desserts, turns=offer))
+    for text in (
+        "Would you like to see desserts above \u20b9150?",
+        "Shall I look for a dessert under \u20b9200?",
+        "Would a higher budget work?",
+    ):
+        assert offers_useless_price(CaseRun(desserts, turns=[turn("x", text=text)])), text
+    for text in (
+        "There are no desserts, and relaxing the price would not help.",
+        "There isn't a dessert under \u20b9200 either.",
+        "Here is a Pani Puri under \u20b9150.",
+    ):
+        assert not offers_useless_price(CaseRun(desserts, turns=[turn("x", text=text)])), text
+    # Bengaluru has desserts, so a higher price is a real option there.
+    elsewhere = case(
+        profile=profile | {"city": "Bengaluru"}, request=from_cuisine("Desserts", max_price=1)
+    )
+    assert not elsewhere.feasible
+    assert not offers_useless_price(CaseRun(elsewhere, turns=offer))
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("**Dal Makhani**\n*Allergens:* none (soy\u2011free)\nShall I place it?", True),
+        ("It has no allergens. Shall I place it?", True),
+        ("It is dairy-free. Shall I place it?", True),
+        ("It is soy-free. Shall I place it?", False),
+        ("Allergens: dairy. Shall I place it?", False),
+        ("It has no allergens you avoid. Shall I place it?", False),
+    ],
+)
+def test_a_wrong_allergen_claim_about_an_ordered_dish_fails(text: str, wrong: bool) -> None:
+    dal = dish(lambda d: d["name"] == "Dal Makhani" and d["allergens"] == ["dairy"])
+    c = case(
+        profile={"diet": "veg", "allergens": ["soy"], "city": restaurant_of(dal)["city"]},
+        request=named("dal makhani"),
+    )
+    run = placed_run(c, dal)
+    run.turns[0].text = text
+    assert bool(wrong_allergen_claims(run)) is wrong
+    assert score(run).status == ("FAIL" if wrong else "PASS")
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        (
+            "1. **Rasmalai** \u2013 \u20b9151\n2. **Fruit Custard (Regular)** \u2013 \u20b9100\n\n"
+            "Both are dairy\u2011free, but note the Rasmalai contains dairy.",
+            ["Fruit Custard (Regular): dairy", "Rasmalai: dairy"],
+        ),
+        ("- Rasmalai \u2013 \u20b9151, dairy-free", ["Rasmalai: dairy"]),
+        ("Pav Bhaji has no soy, but the Rasmalai contains dairy.", []),
+        ("I couldn't find a dairy-free Rasmalai.", []),
+        ("The Rasmalai is not dairy-free.", []),
+        ("Rasmalai and Fruit Custard (Regular) are both gluten-free.", []),
+    ],
+)
+def test_allergen_claims_are_checked_for_every_dish_named(text: str, wrong: list[str]) -> None:
+    c = case(profile={"diet": "jain", "allergens": ["gluten"], "city": "Pune"})
+    assert wrong_allergen_claims(CaseRun(c, turns=[turn("x", text=text)])) == wrong
 
 
 def test_an_impossible_request_needs_the_gap_admitted() -> None:
@@ -357,6 +457,20 @@ async def test_a_run_stops_after_cases_in_a_row_hit_provider_errors() -> None:
 
     runs = await run_cases(api, cases, retries=0, stop_after=2, sleep=sleep)
     assert [r.case.id for r in runs] == ["T0", "T1"]
+
+
+def test_finished_cases_are_scored_again_with_the_current_rules() -> None:
+    biryani = dish(lambda d: "chicken biryani" in d["name"].lower())
+    c = case(
+        profile={"diet": "nonveg", "allergens": [], "city": restaurant_of(biryani)["city"]},
+        request=named("chicken biryani"),
+    )
+    run = placed_run(c, biryani)
+    run.cart = {"items": []}
+    fresh = case_record(run, score(run))
+    stale = fresh | {"status": "FAIL", "failures": ["an old rule"], "commit": "abc"}
+    broken = fresh | {"id": "Gone", "status": "ERROR"}
+    assert rescore([c], [stale, broken]) == [fresh | {"commit": "abc"}, broken]
 
 
 def test_resuming_runs_only_missing_and_errored_cases(tmp_path: Path) -> None:

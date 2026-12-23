@@ -79,6 +79,12 @@ async def test_an_unused_cart_is_empty_and_viewing_saves_nothing(
         assert (await connection.execute(rows)).scalar_one() == 0
 
 
+async def test_the_cart_lists_what_each_dish_contains(engine: AsyncEngine, user: UUID) -> None:
+    added = await add(engine, user, PEANUT.id)
+    assert added.items[0].allergens == sorted(PEANUT.allergens)
+    assert "peanut" in added.items[0].allergens
+
+
 async def test_cart_01_adding_again_increases_the_quantity(engine: AsyncEngine, user: UUID) -> None:
     await add(engine, user, FIRST.id)
     result = await add(engine, user, FIRST.id, 2)

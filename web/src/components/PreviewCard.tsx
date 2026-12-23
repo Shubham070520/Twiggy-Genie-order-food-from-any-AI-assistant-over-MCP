@@ -1,5 +1,12 @@
 import { rupees, type PreviewCardData } from '../api';
 
+/** From the dataset, never from what Genie says. */
+function contents(allergens: string[]): string {
+  return allergens.length > 0
+    ? `Contains ${allergens.map((a) => a.replace('_', ' ')).join(', ')}`
+    : 'None of the allergens we track';
+}
+
 export function PreviewCard({
   preview,
   actionable,
@@ -32,6 +39,9 @@ export function PreviewCard({
             <li key={item.dish_id}>
               <span>
                 {item.quantity} × {item.name}
+                {item.allergens && (
+                  <span className="muted small contents">{contents(item.allergens)}</span>
+                )}
               </span>
               <span>{rupees(item.line_total)}</span>
             </li>

@@ -41,6 +41,7 @@ export interface CartItem {
   quantity: number;
   line_total: number;
   spice_level: number;
+  allergens?: string[]; // Missing from previews saved before allergens were shown.
   conflict: Problem | null;
 }
 

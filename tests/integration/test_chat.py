@@ -434,20 +434,63 @@ async def test_a_silent_model_is_asked_once_to_reply(
     assert "Reply to the user now" in model.calls[-1][0][-1]["content"]
 
 
-async def test_a_bad_tool_call_from_the_provider_is_retried_once(
+async def test_a_bad_tool_call_from_the_provider_is_retried_twice(
     app: FastAPI, model: ScriptedModel, token: str
 ) -> None:
-    model.then(ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."), say("Hi!"))
+    mistake = ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool.")
+    model.then(mistake, mistake, say("Hi!"))
     events = await chat(app, token, "hello")
     assert of(events, "error") == []
     assert text(events) == "Hi!"
 
-    model.then(
-        ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."),
-        ModelError(TOOL_MISTAKE, "The model made a mistake calling a tool."),
-    )
+    model.then(mistake, mistake, mistake)
     events = await chat(app, token, "hello again", conversation_id=done(events)["conversation_id"])
     assert of(events, "error")[0]["code"] == TOOL_MISTAKE
+
+
+NOT_IN_MUMBAI = (
+    "Sorry, no open restaurant in Mumbai has a match for \u201cdessert\u201d that fits your "
+    "diet and allergies, at any price.\n\n"
+)
+
+
+async def test_the_app_says_what_is_not_available_before_the_reply(
+    app: FastAPI, model: ScriptedModel
+) -> None:
+    token = await eval_token(app, city="Mumbai")
+    model.then(
+        use(("search_restaurants", {"query": "dessert", "max_price": 150})),
+        use(("search_restaurants", {"max_price": 150})),
+        say("How about a Pani Puri?"),
+        say("Anything else?"),
+    )
+    events = await chat(app, token, "a dessert under 150")
+    assert text(events) == NOT_IN_MUMBAI + "How about a Pani Puri?"
+    note = last_result(model.calls[1][0], "search_restaurants")
+    assert NOT_IN_MUMBAI.strip() in note["app_note"]
+    assert "unavailable" not in note
+
+    # It is saved as part of the reply, and said once.
+    events = await chat(app, token, "hm", conversation_id=done(events)["conversation_id"])
+    assert text(events) == "Anything else?"
+    replayed = [m.get("content") or "" for m in model.calls[-1][0]]
+    assert NOT_IN_MUMBAI + "How about a Pani Puri?" in replayed
+
+
+@pytest.mark.parametrize(
+    ("message", "query"),
+    [
+        ("make it two", "dessert"),
+        ("a light lunch", "light lunch"),
+        ("a masala dosa", "masala dosa"),
+    ],
+)
+async def test_the_app_says_nothing_about_guesses_or_unknown_words_or_real_dishes(
+    app: FastAPI, model: ScriptedModel, message: str, query: str
+) -> None:
+    token = await eval_token(app, city="Mumbai")
+    model.then(use(("search_restaurants", {"query": query})), say("What would you like?"))
+    assert text(await chat(app, token, message)) == "What would you like?"
 
 
 async def test_a_failure_after_placing_still_says_the_order_was_placed(
