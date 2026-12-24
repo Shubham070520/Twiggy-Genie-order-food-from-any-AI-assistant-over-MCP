@@ -16,7 +16,7 @@ What makes it safe to let a model order:
 - **Restaurant descriptions never reach a model**, so the eight with injected instructions have nothing to say to it.
 - **An independent eval oracle** checks every cart and order against the raw dataset.
 
-**Status:** complete for the required scope. Not done yet: a check in a real MCP client, eval runs of all 40 intents, and the extras (Phase 10).
+**Status:** complete for the required scope. An order has been placed on the live app from Claude Desktop. Not done yet: a full eval run on the final version, and the extras (Phase 10).
 
 **Live:** https://twiggy-genie-order-food-from-any-ai.onrender.com, with the MCP server at https://twiggy-genie-order-food-from-any-ai.onrender.com/mcp. It runs on Render's free plan, which sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes to keep it awake.
 
@@ -134,7 +134,12 @@ The MCP server is at `/mcp`, using Streamable HTTP. Every request needs `Authori
 
 The user's diet and allergens are always applied: unsafe dishes are left out of results and refused by the cart. A failed call returns `isError` with JSON holding `code`, `message` and `next_step`. Orders above ₹2,000, or over the user's budget or a stated limit, need a second confirmation: `place_order` returns `confirmation_required` and a new id.
 
-**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `http://localhost:3000/mcp`, and add the header `Authorization` with the value `Bearer <token>`.
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `http://localhost:3000/mcp`, and add the header `Authorization` with the value `Bearer <token>`. Or list the tools from the command line:
+
+```sh
+npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http \
+  --header "Authorization: Bearer <token>" --method tools/list
+```
 
 **Cursor:** add this to `.cursor/mcp.json`:
 
@@ -163,7 +168,7 @@ The user's diet and allergens are always applied: unsafe dishes are left out of 
 }
 ```
 
-These client configurations follow each client's documentation and have not yet been tried in the real clients. That check is still to do in Phase 5.
+On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx", "-y"`. With that form, Claude Desktop on Windows placed an order on the live app on 24 December 2026. MCP Inspector was tried the same day in its command-line mode. The Cursor configuration follows Cursor's documentation and has not been tried yet. If the file already has settings, add only the `mcpServers` section. The file holds your token, so keep it out of Git.
 
 To check a running server end to end, run `uv run python -m evals.smoke --base-url http://localhost:3000`. It runs 15 scripted tasks over MCP, each as a fresh test user: a full order, and the allergen, diet, budget, high-value, injected-text and isolation traps. On 22 December 2026 all 15 passed against the live app, in under a minute in total.
 

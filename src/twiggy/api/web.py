@@ -5,13 +5,14 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-_SERVER_PATHS = {"api", "mcp"}
+_SERVER_PATHS = {"api", "mcp", ".well-known"}
 
 
 class WebApp(StaticFiles):
     """Falls back to index.html, so the web app can handle its own page addresses.
 
-    Never answers for the API or MCP server, where a web page would hide a wrong address.
+    Never answers for the API or MCP server, where a web page would hide a wrong address, or for
+    /.well-known, where MCP clients look for a sign-in service when their token is refused.
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:

@@ -161,7 +161,19 @@ async def test_the_web_app_handles_its_own_pages(site: httpx.AsyncClient, path: 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD", "POST", "DELETE"])
 @pytest.mark.parametrize(
-    "path", ["/api", "/api/", "/api/nothing", "/mcp/", "/mcp/nothing", "//api/nothing"]
+    "path",
+    [
+        "/api",
+        "/api/",
+        "/api/nothing",
+        "/mcp/",
+        "/mcp/nothing",
+        "//api/nothing",
+        # MCP clients look here for a sign-in service when their token is refused.
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-authorization-server",
+    ],
 )
 async def test_the_web_app_does_not_answer_for_the_api(
     site: httpx.AsyncClient, method: str, path: str
@@ -176,6 +188,12 @@ async def test_mcp_is_answered_by_the_mcp_endpoint(site: httpx.AsyncClient, meth
     response = await site.request(method, "http://test/mcp")
     assert response.status_code == 401
     assert response.json()["code"] == "UNAUTHENTICATED"
+
+
+async def test_a_client_with_a_refused_token_is_told_what_to_do(site: httpx.AsyncClient) -> None:
+    response = await site.post("/register", json={"client_name": "any MCP client"})
+    assert response.status_code == 403
+    assert "Create a new one on the Connect page" in response.json()["message"]
 
 
 async def test_missing_files_are_not_found(site: httpx.AsyncClient) -> None:

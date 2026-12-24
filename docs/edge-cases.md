@@ -216,6 +216,7 @@ Corner cases for each phase of [implementation-plan.md](implementation-plan.md),
 | MCP-10 | The server restarts between two calls | The next call works, because no session is held in memory | P1 |
 | MCP-11 | An unexpected exception occurs inside a tool | A generic error with a request id; no stack trace or SQL | P0 |
 | MCP-12 | A menu or search result is very large | Limited, with a note that more results exist | P2 |
+| MCP-13 | A token expires and the client looks for a sign-in service under `/.well-known` | 404, not the web app's page; registering says to create a new token | P1 |
 
 ## Prompt injection
 

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import structlog
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, HTTPException, Response
 from starlette.routing import Route
 
 from twiggy import db, simulator
@@ -26,6 +26,10 @@ from twiggy.mcp.http import MCPEndpoint
 
 log = structlog.get_logger()
 WEB_DIR = Path("web/dist")
+HOW_TO_RECONNECT = (
+    "Your Twiggy token is missing, expired or replaced. Create a new one on the Connect page of "
+    "the web app and put it in your client's settings."
+)
 
 
 def create_app(
@@ -97,6 +101,12 @@ def create_app(
             response.status_code = 503
             return Health(status="unavailable", database="down")
         return Health(status="ok", database="up")
+
+    # Twiggy has no sign-in service. An MCP client whose token is refused still tries to register
+    # with one here and shows its user the reply, so the reply says what to do.
+    @app.post("/register", include_in_schema=False)
+    async def register_client() -> None:
+        raise HTTPException(403, HOW_TO_RECONNECT)
 
     app.include_router(accounts.router)
     app.include_router(shopping.router)

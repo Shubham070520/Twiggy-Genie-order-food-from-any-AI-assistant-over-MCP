@@ -200,7 +200,7 @@ You will need to create these accounts and enter the secrets yourself.
 - [x] Let `get_menu` read any restaurant, since the graders use fixed ids such as `R001`. Adding a dish from another city still returns `OUT_OF_AREA`.
 - [x] Write a smoke test that runs the full flow against any base URL.
 - [x] Deploy, then migrate and seed production.
-- [ ] Connect MCP Inspector and one of Cursor or Claude Desktop. Record the working configuration for the README.
+- [x] Connect MCP Inspector and one of Cursor or Claude Desktop. Record the working configuration for the README. Claude Desktop on Windows works against the live app, and its configuration is in the README. On 24 December 2026, MCP Inspector 2.20.0, in its command-line mode, listed all nine tools on the live app and completed an order as a test user; a made-up confirmation id was refused.
 
 **Tests**
 
@@ -211,7 +211,7 @@ You will need to create these accounts and enter the secrets yourself.
 **Done when**
 
 - [x] The smoke test and the rehearsal pass against the public URL. All 15 tasks passed on 22 December 2026. `injected_text` first took about 155 seconds; fewer database round trips and a database in the same region as the app cut that to about 21.
-- [ ] An order has been completed from a real MCP client.
+- [x] An order has been completed from a real MCP client. On 24 December 2026, an order placed from Claude Desktop (Mutton Biryani from Masala Cafe 68, ₹184) appeared on the live Orders page and was accepted.
 
 **Milestone A:** the hidden tests can run from here on. Keep `main` deployable.
 
@@ -310,14 +310,14 @@ You will need to create these accounts and enter the secrets yourself.
 - [x] Review security against the table in Arch 12. Two gaps found and fixed: on Render a client could forge `X-Forwarded-For` to slip past per-address limits, now bounded by overall caps on eval tokens and sign-ups; and responses sent no framing or sniffing headers.
 - [x] Check the repository and its history for secrets. None found; the only passwords are for local development databases.
 - [x] Confirm that rate limits allow a burst of 15 or more test tasks. 120 eval tokens a minute per address and 600 overall, 600 calls a minute per user; the smoke test's 15 tasks pass on the live app.
-- [ ] Load the site after an idle period to confirm the host does not sleep. Depends on the external monitor calling `/livez`. On 23 December 2026 the first smoke-test task after a quiet spell took 39.5 seconds instead of about 4, which suggests the host had been asleep. Check that the monitor is running, then repeat.
+- [x] Load the site after an idle period to confirm the host does not sleep. Depends on the external monitor calling `/livez`. On 23 December 2026 the first smoke-test task after a quiet spell took 39.5 seconds instead of about 4, which suggests the host had been asleep. On 24 December, with an UptimeRobot monitor running, the home page loaded in 1.5 seconds after 25 minutes without any requests from the test.
 - [x] Prepare walkthrough answers: why the confirmation id lives in code, ask versus act, and one eval failure. See [walkthrough.md](walkthrough.md).
 
 **Done when**
 
 - [x] The repository opens while signed out of GitHub. An anonymous clone works.
 - [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database.
-- [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `73a968e` on 22 December 2026, after the database moved to the same region as the app, and again on 23 December after `2c87608` was pushed. Repeat after any later deploy.
+- [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `73a968e` on 22 December 2026, after the database moved to the same region as the app, and again on 23 December after `2c87608` and `4b87535` were pushed. Repeat after any later deploy.
 
 **Milestone C:** ready to submit.
 

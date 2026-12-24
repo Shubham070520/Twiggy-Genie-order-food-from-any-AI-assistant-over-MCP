@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. Still open: a check in a real MCP client, eval runs of all 40 intents, and the extras in [Bonus scope](#bonus-scope), of which none is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. An order has also been placed there from Claude Desktop. Still open: a full eval run on the final version, and the extras in [Bonus scope](#bonus-scope), of which none is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -232,7 +232,7 @@ Closed restaurants stay visible in search when requested, marked `is_open: false
 - **Authentication:** `Authorization: Bearer <token>`. Our own check runs before the SDK sees the request: it hashes the token, looks it up and checks expiry and revocation. Any token kind works. A failure returns HTTP 401 with a `WWW-Authenticate` header and the same message for every reason. The user id is then set for that request only, and each tool reads it from there; no tool takes a user id as input. MCP calls count towards the same 600-a-minute limit per user as REST calls. If a REST request carries both a cookie and a bearer token, the bearer token decides, because it is explicit.
 - **Tokens:** 256 random bits, opaque, revocable and shown once.
 
-Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README gives the configuration for each, taken from each client's documentation; trying them in the real clients is still to do.
+Clients that support custom headers, including Cursor and MCP Inspector, connect directly. Claude Desktop can connect through the `mcp-remote` bridge, which adds the header. The README gives the configuration for each, taken from each client's documentation. Claude Desktop on Windows and MCP Inspector's command-line mode have been tried and work; Cursor has not been tried yet.
 
 ### Tools
 
@@ -436,7 +436,7 @@ Not built yet; it is the first Phase 10 extra. The plan: "your usual" comes from
 | Tracking (G3) | Status changes from `/api/events` appear in the chat, the side panel and the Orders page |
 | Profile and Connect | Diet, allergens, budget and address; MCP token management with client setup |
 
-The app is React without a router or state library: a handful of pages, each fetching what it shows. Pages are served from FastAPI at `/`, `/orders`, `/profile` and `/connect`; any other path that is not a file falls back to `index.html`.
+The app is React without a router or state library: a handful of pages, each fetching what it shows. Pages are served from FastAPI at `/`, `/orders`, `/profile` and `/connect`; any other path that is not a file falls back to `index.html`. Addresses under `/api`, `/mcp` and `/.well-known` never do: an MCP client whose token is refused looks for a sign-in service under `/.well-known`, and must get a 404 rather than a web page. It then tries to register at `POST /register`, which answers with how to get a new token, because clients such as `mcp-remote` show that reply to the user.
 
 Chat stream events are `text_delta`, `tool_start`, `tool_result`, `cart_updated`, `preview`, `done` and `error`. `/api/events` sends `ready` when it opens and `order_updated` for each status change. After a reconnect the page refetches the conversation, cart and orders rather than relying on missed events. Each saved tool call keeps its one-line summary and any preview card, so a reloaded page shows the same trace and can still confirm. If a reply is still being written when the page loads, it checks back every two seconds until the reply is saved.
 
