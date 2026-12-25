@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     MetaData,
@@ -205,6 +206,69 @@ class CartItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), comment='Finds the last item changed, for "make it two".'
     )
+
+
+class GroupOrder(Base):
+    """A shared link to the host's cart. Each host has at most one that has not ended."""
+
+    __tablename__ = "group_orders"
+    __table_args__ = (
+        Index(
+            "ix_group_orders_open_host_id",
+            "host_id",
+            unique=True,
+            postgresql_where=text("ended_at is null"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    host_id: Mapped[UUID] = _owner()
+    token: Mapped[str] = mapped_column(
+        unique=True,
+        comment="Kept readable so the host can copy the link again. It expires, and it cannot "
+        "order.",
+    )
+    host_name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    expires_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+    ordered: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class GroupMember(Base):
+    """A guest, who has no account. Their diet and allergens apply to the whole order."""
+
+    __tablename__ = "group_members"
+    __table_args__ = (UniqueConstraint("group_id", "key_hash"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("group_orders.id", ondelete="CASCADE"))
+    key_hash: Mapped[str]
+    name: Mapped[str]
+    diet: Mapped[Diet] = mapped_column(_one_of(Diet, "diet"))
+    allergens: Mapped[list[str]]
+    joined_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class GroupItem(Base):
+    """Who added what. It goes when the dish leaves the cart."""
+
+    __tablename__ = "group_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["cart_id", "dish_id"],
+            ["cart_items.cart_id", "cart_items.dish_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(f"quantity between 1 and {MAX_DISH_QUANTITY}", "quantity"),
+    )
+
+    cart_id: Mapped[UUID] = mapped_column(primary_key=True)
+    dish_id: Mapped[str] = mapped_column(primary_key=True)
+    member_id: Mapped[UUID] = mapped_column(
+        ForeignKey("group_members.id", ondelete="CASCADE"), primary_key=True
+    )
+    quantity: Mapped[int]
 
 
 class Confirmation(Base):

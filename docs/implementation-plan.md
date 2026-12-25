@@ -316,7 +316,7 @@ You will need to create these accounts and enter the secrets yourself.
 **Done when**
 
 - [x] The repository opens while signed out of GitHub. An anonymous clone works.
-- [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database.
+- [x] The setup steps work in a fresh clone. Checked on 22 December 2026 from a clone of `b0ce90a`: install, migrate, seed twice, build, health check and a 15 of 15 smoke test. Docker was not running, so a local Postgres stood in for the compose database. Repeated on 24 December 2026 from a clone of `a4e6044`, again with a local Postgres: the same steps, all 604 Python tests and the browser tests passed. The same day, another clone was set up with Docker exactly as the README says: the compose database started, and the smoke test passed 15 of 15.
 - [x] The Phase 5 smoke test and rehearsal pass again on the final deployment. 15 of 15 passed on the live app at `73a968e` on 22 December 2026, after the database moved to the same region as the app, and again on 23 December after `2c87608` and `4b87535` were pushed. Repeat after any later deploy.
 
 **Milestone C:** ready to submit.
@@ -332,6 +332,17 @@ Start only after Milestone C. Rerun the evals after each feature.
 | 3 | Time-of-day suggestions | Pass local time to the agent | Suggestions differ sensibly by time |
 | 4 | Voice | Browser speech input and output | A full order works by voice in a supported browser |
 | 5 | Group orders | Shared carts and combined constraints | One guest's allergy blocks a dish for the whole group |
+
+**Progress (25 December 2026).** All five are built on the branch `phase-10`, with tests for EXT-01 to EXT-08.
+
+- [x] Preference memory: the `get_usual` tool, and a "My usual" button after a first order.
+- [x] Hinglish: prompt, affirmatives, search and allergen words, and four eval cases (`--cases hinglish`).
+- [x] Time of day: the time in India for Genie, and matching suggestions on the chat page.
+- [x] Voice: tested with a simulated microphone in a real browser.
+- [x] Group orders: needs the migration `8d4f6a1b3c52`.
+- [x] Run `python -m twiggy.db upgrade` on Neon **before** deploying. Without the new tables, almost every request fails. Done on 25 December 2026.
+- [ ] Rerun the evals, with the Hinglish cases beside their English originals (I01, I08, I12, I13).
+- [ ] Try voice with a real microphone, and a group order with two devices, on the live app.
 
 Bonus points require a feature to work live, so one finished feature is worth more than several partial ones.
 

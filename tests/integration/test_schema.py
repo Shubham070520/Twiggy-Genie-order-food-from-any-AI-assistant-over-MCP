@@ -16,6 +16,9 @@ from twiggy.db.models import (
     Confirmation,
     Conversation,
     Dish,
+    GroupItem,
+    GroupMember,
+    GroupOrder,
     Message,
     Order,
     OrderEvent,
@@ -28,7 +31,7 @@ from twiggy.db.seed import seed
 
 OWNED = [
     Profile, AccessToken, Cart, CartItem, Confirmation, Order, OrderItem, OrderEvent,
-    Conversation, Message,
+    Conversation, Message, GroupOrder, GroupMember, GroupItem,
 ]  # fmt: skip
 
 
@@ -59,6 +62,19 @@ def add_customer(connection: Connection, email: str = "a@example.com") -> tuple[
         insert(Cart).values(user_id=user_id, restaurant_id="R001").returning(Cart.id)
     ).scalar_one()
     connection.execute(insert(CartItem).values(cart_id=cart_id, dish_id="D0001", quantity=2))
+    group_id = connection.execute(
+        insert(GroupOrder)
+        .values(host_id=user_id, token=email, host_name="A", expires_at=soon)
+        .returning(GroupOrder.id)
+    ).scalar_one()
+    member_id = connection.execute(
+        insert(GroupMember)
+        .values(group_id=group_id, key_hash="k", name="B", diet="veg", allergens=[])
+        .returning(GroupMember.id)
+    ).scalar_one()
+    connection.execute(
+        insert(GroupItem).values(cart_id=cart_id, dish_id="D0001", member_id=member_id, quantity=1)
+    )
     connection.execute(
         insert(Confirmation).values(
             id=f"c-{email}", user_id=user_id, cart_hash="h", total=686, stage=1, expires_at=soon
@@ -208,6 +224,9 @@ Break = Callable[[Connection, UUID, UUID, UUID], object]
             insert(User).values(email="c@example.com"))),
         ("ck_profiles_default_budget", lambda c, _user, _cart, _order: c.execute(
             update(Profile).values(default_budget=0))),
+        ("ix_group_orders_open_host_id", lambda c, user, _cart, _order: c.execute(
+            insert(GroupOrder).values(
+                host_id=user, token="t", host_name="A", expires_at=func.now()))),
         ("ck_dishes_allergens", lambda c, _user, _cart, _order: c.execute(
             update(Dish).where(Dish.id == "D0001").values(allergens=["fish"]))),
     ],

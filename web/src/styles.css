@@ -526,6 +526,7 @@ h1.brand {
 }
 .composer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   border-top: 1px solid var(--line);
@@ -536,6 +537,42 @@ h1.brand {
   resize: none;
   border-radius: 22px;
   padding: 0.6rem 1rem;
+  min-width: 0;
+}
+.mic {
+  min-width: 44px;
+  padding-inline: 0.6rem;
+}
+.mic[aria-disabled='true'] {
+  opacity: 0.5;
+}
+.mic.listening {
+  background: var(--bad);
+  color: var(--accent-ink);
+}
+.voice-status {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.group-panel {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.group-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.group-panel input {
+  width: 100%;
+}
+.group-panel label + .button {
+  margin-top: 0.5rem;
 }
 .badge {
   display: inline-flex;

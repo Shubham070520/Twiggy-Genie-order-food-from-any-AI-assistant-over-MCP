@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { api, rupees, type Cart } from '../api';
+import { api, rupees, type Cart, type HostGroup } from '../api';
 import { ErrorNote, messageOf } from '../ui';
 
 const MAX_QUANTITY = 50; // The server's limit per dish.
 
 export function CartPanel({
   cart,
+  addedBy,
   loading,
   onChange,
 }: {
   cart: Cart | null;
+  addedBy: HostGroup['added'];
   loading: boolean;
   onChange: (cart: Cart) => void;
 }) {
@@ -52,6 +54,13 @@ export function CartPanel({
             <div className="cart-item-name">
               <span>{item.name}</span>
               <span className="muted">{rupees(item.unit_price)} each</span>
+              {addedBy
+                .filter((added) => added.dish_id === item.dish_id)
+                .map((added, i) => (
+                  <span key={i} className="muted small">
+                    {added.quantity} added by {added.name}
+                  </span>
+                ))}
               {item.conflict && <span className="conflict">{item.conflict.message}</span>}
             </div>
             <div className="stepper" role="group" aria-label={`Quantity of ${item.name}`}>

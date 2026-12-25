@@ -36,6 +36,9 @@ class Limits:
     eval_token_overall: Rule = Rule(600, 60)
     sign_up_overall: Rule = Rule(100, 600)
     api_per_user: Rule = Rule(600, 60)
+    # Guests of a group order have no account. Each open page asks for news every few seconds, and
+    # friends often share one address.
+    group_per_address: Rule = Rule(600, 60)
     # Each chat turn can make several paid model calls.
     chat_per_user: Rule = Rule(30, 60)
 

@@ -46,7 +46,7 @@ def _git(*args: str) -> str:
 def select(cases: list[Case], wanted: str) -> list[Case]:
     if wanted == "all":
         return cases
-    if wanted in {"dataset", "extra"}:
+    if wanted in {"dataset", "extra", "hinglish"}:
         return [c for c in cases if c.source == wanted]
     ids = {part.strip() for part in wanted.split(",") if part.strip()}
     unknown = ids - {c.id for c in cases}
@@ -108,7 +108,9 @@ def main() -> None:
         "--base-url", default=os.environ.get("TWIGGY_BASE_URL", "http://localhost:3000")
     )
     parser.add_argument(
-        "--cases", default="all", help="all, dataset, extra, or ids such as I01,X-high-value"
+        "--cases",
+        default="all",
+        help="all, dataset, extra, hinglish, or ids like I01,H08",
     )
     parser.add_argument("--repeat", type=int, default=1, help="how many times to run each case")
     parser.add_argument(

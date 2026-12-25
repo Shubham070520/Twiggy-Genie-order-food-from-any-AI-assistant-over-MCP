@@ -141,6 +141,12 @@ def cart_warnings(state: CartState, speed_kmph: float) -> list[str]:
     limits = state.shopper.constraints
     minutes = state.eta_minutes(speed_kmph)
     warnings = over_limits(state)
+    if guests := len(state.shopper.guests):
+        # Not their names: guests choose those, and assistants read this.
+        warnings.append(
+            f"This is a group order. The diet and allergies of {guests} "
+            f"guest{'s' if guests > 1 else ''} also apply to every dish."
+        )
     if (
         limits.max_eta_minutes is not None
         and minutes is not None
@@ -264,7 +270,7 @@ async def empty_cart(connection: AsyncConnection, cart_id: UUID, stated: StatedC
     await _save(connection, cart_id, None, stated.safety_only())
 
 
-def _check_quantity(quantity: int, lowest: int) -> None:
+def check_quantity(quantity: int, lowest: int) -> None:
     # Checked at run time too, because True counts as an int.
     if type(quantity) is not int or not lowest <= quantity <= MAX_DISH_QUANTITY:
         raise DomainError(
@@ -310,6 +316,38 @@ async def _check_addition(
     return restaurant
 
 
+async def add_dish(
+    connection: AsyncConnection,
+    cart_id: UUID,
+    state: CartState,
+    dish_id: str,
+    quantity: int,
+    new: StatedConstraints | None = None,
+    *,
+    replace_cart: bool = False,
+) -> Problem | None:
+    """Adds to a cart the caller has locked, or says why not."""
+    new = new or StatedConstraints()
+    stated = state.shopper.stated
+    current_id = state.restaurant.id if state.restaurant else None
+    result = await _check_addition(
+        connection, state, dish_id, quantity, stated.tightened_by(new), replace_cart
+    )
+    if isinstance(result, Problem):
+        # Remember a new allergy or diet even so. Otherwise "I'm allergic to peanuts, add the
+        # chikki" would be refused, and the next add could still bring peanuts.
+        safer = stated.tightened_by(new.safety_only())
+        if safer != stated:
+            await _save(connection, cart_id, current_id, safer)
+        return result
+    if current_id not in (None, result.id):
+        await connection.execute(delete(CartItem).where(CartItem.cart_id == cart_id))
+        stated = stated.safety_only()
+    await _set_quantity(connection, cart_id, dish_id, state.quantity_of(dish_id) + quantity)
+    await _save(connection, cart_id, result.id, stated.tightened_by(new))
+    return None
+
+
 async def add_to_cart(
     engine: AsyncEngine,
     user_id: UUID,
@@ -324,67 +362,58 @@ async def add_to_cart(
 
     ``replace_cart`` matters only when the cart holds dishes from another restaurant.
     """
-    _check_quantity(quantity, lowest=1)
+    check_quantity(quantity, lowest=1)
     dish_id = clean_id(dish_id)
-    new = constraints or StatedConstraints()
     async with engine.begin() as connection:
         cart_id = await lock_cart(connection, user_id)
         state = await load_cart(connection, user_id)
-        stated = state.shopper.stated
-        current_id = state.restaurant.id if state.restaurant else None
-
-        result = await _check_addition(
-            connection, state, dish_id, quantity, stated.tightened_by(new), replace_cart
+        problem = await add_dish(
+            connection, cart_id, state, dish_id, quantity, constraints, replace_cart=replace_cart
         )
-        if isinstance(result, Problem):
-            # Remember a new allergy or diet even so. Otherwise "I'm allergic to peanuts, add the
-            # chikki" would be refused, and the next add could still bring peanuts.
-            safer = stated.tightened_by(new.safety_only())
-            if safer != stated:
-                await _save(connection, cart_id, current_id, safer)
-        else:
-            if current_id not in (None, result.id):
-                await connection.execute(delete(CartItem).where(CartItem.cart_id == cart_id))
-                stated = stated.safety_only()
-            await _set_quantity(connection, cart_id, dish_id, state.quantity_of(dish_id) + quantity)
-            await _save(connection, cart_id, result.id, stated.tightened_by(new))
+        if problem is None:
             state = await load_cart(connection, user_id)
-    # Raised after the transaction, so that the constraints saved above are kept.
-    if isinstance(result, Problem):
-        raise DomainError(result)
+    # Raised after the transaction, so that any constraints saved with the refusal are kept.
+    if problem:
+        raise DomainError(problem)
     return cart_view(state, speed_kmph)
+
+
+async def set_dish(
+    connection: AsyncConnection, cart_id: UUID, state: CartState, dish_id: str, quantity: int
+) -> None:
+    """Sets an exact quantity in a cart the caller has locked."""
+    line = next((line for line in state.lines if line.dish.id == dish_id), None)
+    if line is None or state.restaurant is None:
+        raise DomainError(errors.not_in_cart())
+    if quantity == line.quantity:
+        return
+    restaurant_id: str | None = state.restaurant.id
+    if quantity == 0:
+        await connection.execute(
+            delete(CartItem).where(CartItem.cart_id == cart_id, CartItem.dish_id == dish_id)
+        )
+        if len(state.lines) == 1:
+            restaurant_id = None
+    else:
+        problem = _restaurant_problem(state.restaurant, state.shopper) or conflict(
+            line.dish, state.shopper.constraints
+        )
+        if problem and quantity > line.quantity:
+            raise DomainError(problem)
+        await _set_quantity(connection, cart_id, dish_id, quantity)
+    await _save(connection, cart_id, restaurant_id, state.shopper.stated)
 
 
 async def update_cart_item(
     engine: AsyncEngine, user_id: UUID, dish_id: str, quantity: int, *, speed_kmph: float
 ) -> CartView:
     """Sets an exact quantity; 0 removes the dish, which always works."""
-    _check_quantity(quantity, lowest=0)
+    check_quantity(quantity, lowest=0)
     dish_id = clean_id(dish_id)
     async with engine.begin() as connection:
         cart_id = await lock_cart(connection, user_id)
         state = await load_cart(connection, user_id)
-        line = next((line for line in state.lines if line.dish.id == dish_id), None)
-        if line is None or state.restaurant is None:
-            raise DomainError(errors.not_in_cart())
-        if quantity == line.quantity:
-            return cart_view(state, speed_kmph)
-
-        restaurant_id: str | None = state.restaurant.id
-        if quantity == 0:
-            await connection.execute(
-                delete(CartItem).where(CartItem.cart_id == cart_id, CartItem.dish_id == dish_id)
-            )
-            if len(state.lines) == 1:
-                restaurant_id = None
-        else:
-            problem = _restaurant_problem(state.restaurant, state.shopper) or conflict(
-                line.dish, state.shopper.constraints
-            )
-            if problem:
-                raise DomainError(problem)
-            await _set_quantity(connection, cart_id, dish_id, quantity)
-        await _save(connection, cart_id, restaurant_id, state.shopper.stated)
+        await set_dish(connection, cart_id, state, dish_id, quantity)
         return cart_view(await load_cart(connection, user_id), speed_kmph)
 
 

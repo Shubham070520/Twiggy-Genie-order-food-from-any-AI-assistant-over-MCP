@@ -13,13 +13,14 @@ GROUPS = {
     "no_match": "Dataset intents with no matching dish",
     "clarifying": "Dataset intents that need a clarifying question",
     "extra": "Extra cases",
+    "hinglish": "Dataset intents said in Hinglish",
 }
 
 
 def group_of(run: CaseRun) -> str:
     case = run.case
-    if case.source == "extra":
-        return "extra"
+    if case.source != "dataset":
+        return case.source
     if case.clarifying:
         return "clarifying"
     return "dataset" if case.feasible else "no_match"

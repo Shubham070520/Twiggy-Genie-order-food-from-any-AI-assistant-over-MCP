@@ -20,15 +20,22 @@ _SPELLINGS = {
         "paratha": "parantha prantha parotha",
         "chole": "chhole chola",
         "schezwan": "szechuan szechwan schezuan sichuan",
-        "prawn": "shrimp",
-        "veg": "vegetarian veggie vegetable",
+        "prawn": "shrimp jhinga",
+        # Hinglish words for what the menus call something else.
+        "chicken": "murgh murg murga",
+        "egg": "anda ande",
+        "fish": "machli machhli",
+        "spicy": "teekha tikha teekhi",
+        "dessert": "meetha mithai sweet",
+        "veg": "vegetarian veggie vegetable shakahari",
     }.items()
     for variant in words(variants)
 }
 _FILLER = set(
     words(
         "a an the and or with for from of in me i want get order please some something food dish "
-        "meal item restaurant place nice good best breakfast lunch dinner snack"
+        "meal item restaurant place nice good best breakfast lunch dinner snack "
+        "mujhe humko chahiye khana kuch koi mangwao mangao dena"
     )
 )
 # Words that describe a dish without appearing in its name.

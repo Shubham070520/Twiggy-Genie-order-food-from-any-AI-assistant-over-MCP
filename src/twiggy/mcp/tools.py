@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, InputRequiredResult, TextContent, ToolAnnotations
 from pydantic import Field, ValidationError
 
-from twiggy.domain import cart, catalogue, checkout, orders
+from twiggy.domain import cart, catalogue, checkout, orders, usual
 from twiggy.domain.cart import CartView
 from twiggy.domain.catalogue import (
     MAX_RESTAURANTS,
@@ -32,6 +32,7 @@ from twiggy.domain.guardrails import AllergenText, StatedConstraints
 from twiggy.domain.orders import OrderView, Tracking
 from twiggy.domain.shop import Shop
 from twiggy.domain.types import MAX_DISH_QUANTITY
+from twiggy.domain.usual import UsualDishes
 
 log = structlog.get_logger()
 
@@ -204,6 +205,13 @@ def build_server(shop: Shop) -> TwiggyMCP:
         return await catalogue.get_menu(
             shop.engine, _user(), restaurant_id, filters, speed_kmph=speed
         )
+
+    @server.tool(annotations=_READ_ONLY)
+    async def get_usual() -> UsualDishes:
+        """What the user orders most, for "my usual" or "the same as last time".
+
+        A dish with a problem cannot be ordered now: explain why and offer another."""
+        return await usual.usual_dishes(shop.engine, _user(), speed_kmph=speed)
 
     @server.tool(annotations=_CART_CHANGE)
     async def add_to_cart(

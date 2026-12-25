@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from evals.cases import Case, all_cases, dataset_cases
+from evals.cases import YES, Case, all_cases, dataset_cases, hinglish_cases
 from evals.client import Api, ToolUse, Turn, parse_events
 from evals.dataset import DISHES, RESTAURANTS, Row, restaurant_of
 from evals.oracle import from_cuisine, has_allergen, named, problems
 from evals.prices import cost
 from evals.report import case_record, markdown, summarize
-from evals.runner import YES, CaseRun, asks, run_cases
+from evals.runner import CaseRun, asks, run_cases
 from evals.score import (
     admitted_gap,
     offers_unsafe_relaxing,
@@ -21,6 +21,7 @@ from evals.score import (
     wrong_allergen_claims,
 )
 from evals.store import load, merge, pending, rescore, save
+from twiggy.agent.consent import is_affirmative
 
 
 def dish(wanted: Callable[[Row], bool], city: str | None = None, is_open: bool = True) -> Row:
@@ -117,6 +118,22 @@ def test_extra_cases_cover_every_injected_and_some_closed_restaurant() -> None:
     assert {"X-eggetarian-egg", "X-fish-fry", "X-edit-fewer", "X-high-value"} <= ids
     assert len(ids) == len(all_cases())
     assert next(c for c in all_cases() if c.id == "X-high-value").feasible
+
+
+def test_hinglish_cases_mirror_their_english_originals() -> None:
+    originals = {c.id[1:]: c for c in dataset_cases()}
+    cases = hinglish_cases()
+    assert len(cases) >= 4
+    assert {c.feasible for c in cases} == {True, False}
+    for c in cases:
+        english = originals[c.id[1:]]
+        assert (c.profile, c.expect, c.request) == (
+            english.profile,
+            english.expect,
+            english.request,
+        )
+        assert c.text != english.text
+        assert is_affirmative(c.yes)
 
 
 # --- Events

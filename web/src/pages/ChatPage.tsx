@@ -11,6 +11,7 @@ import {
   ApiError,
   STATUS_LABEL,
   type Cart,
+  type HostGroup,
   type LatestConversation,
   type Order,
   type PreviewCardData,
@@ -18,9 +19,12 @@ import {
 import { sendTurn, type ChatEvent } from '../chat';
 import { ActiveOrders } from '../components/ActiveOrders';
 import { CartPanel } from '../components/CartPanel';
+import { GroupPanel } from '../components/GroupPanel';
 import { PreviewCard } from '../components/PreviewCard';
+import { suggestions, USUAL } from '../suggestions';
 import { ErrorNote, messageOf, RichText, Spinner } from '../ui';
 import { useOrderEvents, type Connection } from '../useOrderEvents';
+import { useVoice, VOICE_UNSUPPORTED, type Heard, type Voice } from '../useVoice';
 
 interface TraceItem {
   id: string;
@@ -43,13 +47,16 @@ type Item =
   | { kind: 'note'; key: string; text: string };
 
 const ACTIVE = new Set(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY']);
-const SUGGESTIONS = [
-  'Something spicy and veg under ₹300',
-  'A masala dosa, quickly',
-  'Surprise me with a dessert',
-];
+
+// While a group order is open, guests can change the cart at any time.
+const GROUP_REFRESH_MS = 5000;
+const SPOKEN_SEND_DELAY_MS = 2000;
+
+const contents = (cart: Cart) =>
+  JSON.stringify(cart.items.map((item) => [item.dish_id, item.quantity, item.conflict !== null]));
 
 const TOOL_LABEL: Record<string, string> = {
+  get_usual: 'Looking at past orders',
   search_restaurants: 'Searching restaurants',
   get_menu: 'Reading a menu',
   add_to_cart: 'Adding to the cart',
@@ -99,13 +106,24 @@ export function ChatPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
   const [showCart, setShowCart] = useState(false);
+  const [hasOrders, setHasOrders] = useState(false);
+  const [group, setGroup] = useState<HostGroup | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const [sendingSoon, setSendingSoon] = useState<string | null>(null);
+  const spokenReply = useRef('');
+  const voice = useVoice(setDraft, onHeard);
   const cartPanel = useRef<HTMLElement>(null);
 
   const refreshSide = useCallback(async () => {
-    const [freshCart, summaries] = await Promise.all([api.cart(), api.orders()]);
+    const [freshCart, summaries, freshGroup] = await Promise.all([
+      api.cart(),
+      api.orders(),
+      api.group(),
+    ]);
     setCart(freshCart);
+    setGroup(freshGroup);
+    setHasOrders(summaries.some((order) => order.status !== 'CANCELLED'));
     const active = summaries.filter((order) => ACTIVE.has(order.status)).slice(0, 3);
     setActiveOrders(await Promise.all(active.map((order) => api.order(order.id))));
   }, []);
@@ -138,6 +156,23 @@ export function ChatPage() {
     return () => window.clearTimeout(timer);
   }, [replyingElsewhere, load]);
 
+  const groupOpen = group !== null;
+  useEffect(() => {
+    if (!groupOpen || sending) return;
+    const timer = window.setInterval(() => {
+      void Promise.all([api.cart(), api.group()])
+        .then(([freshCart, freshGroup]) => {
+          setGroup(freshGroup);
+          setCart((shown) => {
+            if (awaiting && shown && contents(shown) !== contents(freshCart)) setCartChanged(true);
+            return freshCart;
+          });
+        })
+        .catch(() => undefined);
+    }, GROUP_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [groupOpen, sending, awaiting]);
+
   const connection: Connection = useOrderEvents(
     !loading,
     (update) => {
@@ -168,6 +203,7 @@ export function ChatPage() {
   function handle(key: string, event: ChatEvent) {
     switch (event.type) {
       case 'text_delta':
+        spokenReply.current += event.data.text;
         updateReply(key, (reply) => {
           reply.text += event.data.text;
         });
@@ -207,8 +243,10 @@ export function ChatPage() {
     }
   }
 
-  async function send(message: string, confirm = false) {
-    if (sending || (!message.trim() && !confirm)) return;
+  async function send(message: string, confirm = false, aloud = false) {
+    if (sending || replyingElsewhere || (!message.trim() && !confirm)) return;
+    voice.stop();
+    spokenReply.current = '';
     const reply = nextKey();
     setItems((current) => [
       ...current,
@@ -243,24 +281,52 @@ export function ChatPage() {
         item.streaming = false;
       });
       setSending(false);
+      if (aloud) voice.speak(spokenReply.current || 'Sorry, something went wrong.');
       void refreshSide().catch(() => undefined);
       input.current?.focus();
     }
   }
 
+  // The timer below must use the latest state, not the state from when speech was heard.
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  });
+
+  function onHeard({ text, sure }: Heard) {
+    setDraft(text);
+    // A yes places an order, so while one is waiting only clear speech is sent by itself.
+    if (sure || !awaiting) setSendingSoon(text);
+    else input.current?.focus();
+  }
+
+  // The words are on screen for a moment first, so a mistake can be stopped or corrected.
+  useEffect(() => {
+    if (sendingSoon === null) return;
+    const timer = window.setTimeout(() => {
+      setSendingSoon(null);
+      void sendRef.current(sendingSoon, false, true);
+    }, SPOKEN_SEND_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [sendingSoon]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    setSendingSoon(null);
     void send(draft);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
+      setSendingSoon(null);
       void send(draft);
     }
   }
 
   function newChat() {
+    voice.stop();
+    setSendingSoon(null);
     setItems([]);
     setConversationId(null);
     setAwaiting(false);
@@ -301,7 +367,8 @@ export function ChatPage() {
           </button>
         </div>
         <div className="chat-log" ref={log} role="log" aria-live="polite" aria-relevant="additions">
-          {items.length === 0 && (
+          {/* An order update can arrive in a new chat; it must not hide the suggestions. */}
+          {items.every((item) => item.kind === 'note') && (
             <div className="welcome">
               <h2>What would you like to eat?</h2>
               <p className="muted">
@@ -309,7 +376,7 @@ export function ChatPage() {
                 ordered until you confirm.
               </p>
               <div className="suggestions">
-                {SUGGESTIONS.map((text) => (
+                {[...(hasOrders ? [USUAL] : []), ...suggestions(new Date())].map((text) => (
                   <button
                     key={text}
                     type="button"
@@ -381,9 +448,28 @@ export function ChatPage() {
               placeholder={awaiting ? 'Reply “yes” to order, or ask for a change' : 'Ask Genie…'}
               value={draft}
               disabled={replyingElsewhere}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setSendingSoon(null);
+                setDraft(event.target.value);
+              }}
               onKeyDown={onKeyDown}
             />
+            <button
+              type="button"
+              className={`button secondary mic ${voice.listening ? 'listening' : ''}`}
+              aria-label={voice.listening ? 'Stop listening' : 'Speak your message'}
+              aria-pressed={voice.listening}
+              aria-disabled={!voice.supported}
+              title={voice.supported ? 'Speak your message' : VOICE_UNSUPPORTED}
+              disabled={sending || replyingElsewhere}
+              onClick={() => {
+                setSendingSoon(null);
+                if (voice.listening) voice.stop();
+                else voice.listen();
+              }}
+            >
+              <span aria-hidden="true">{voice.listening ? '■' : '🎤'}</span>
+            </button>
             <button
               type="submit"
               className="button"
@@ -391,6 +477,14 @@ export function ChatPage() {
             >
               {sending ? 'Sending…' : 'Send'}
             </button>
+            <VoiceStatus
+              voice={voice}
+              sendingSoon={sendingSoon !== null}
+              onCancel={() => {
+                setSendingSoon(null);
+                input.current?.focus();
+              }}
+            />
           </form>
         ) : (
           <ErrorNote message="Chat is not available right now: the server has no AI model set up. You can still connect your own assistant from the Connect page." />
@@ -406,15 +500,58 @@ export function ChatPage() {
         <h2>Cart</h2>
         <CartPanel
           cart={cart}
+          addedBy={group?.added ?? []}
           loading={loading}
           onChange={(fresh) => {
             setCart(fresh);
             if (awaiting) setCartChanged(true);
           }}
         />
+        <GroupPanel
+          group={group}
+          onChange={(fresh) => {
+            setGroup(fresh);
+            void refreshSide().catch(() => undefined);
+          }}
+        />
       </aside>
     </main>
   );
+}
+
+function VoiceStatus({
+  voice,
+  sendingSoon,
+  onCancel,
+}: {
+  voice: Voice;
+  sendingSoon: boolean;
+  onCancel: () => void;
+}) {
+  if (sendingSoon)
+    return (
+      <p className="voice-status" role="status">
+        Sending what I heard…{' '}
+        <button type="button" className="button link" onClick={onCancel}>
+          Cancel
+        </button>
+      </p>
+    );
+  if (voice.speaking)
+    return (
+      <p className="voice-status">
+        Reading the reply aloud.{' '}
+        <button type="button" className="button link" onClick={voice.stop}>
+          Stop
+        </button>
+      </p>
+    );
+  const text = voice.listening ? 'Listening… speak now.' : voice.problem;
+  return text ? (
+    <p className="voice-status" role="status">
+      {text}
+    </p>
+  ) : null;
 }
 
 function Trace({ steps, running }: { steps: TraceItem[]; running: boolean }) {

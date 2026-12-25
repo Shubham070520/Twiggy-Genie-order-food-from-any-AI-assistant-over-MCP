@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. An order has also been placed there from Claude Desktop. Still open: a full eval run on the final version, and the extras in [Bonus scope](#bonus-scope), of which none is built yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. An order has also been placed there from Claude Desktop. The extras in [Bonus scope](#bonus-scope) are built and tested, but the evals have not been run with them yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -128,6 +128,7 @@ erDiagram
 | `restaurants` | `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `lat`, `lng`, `is_open`, `open_hours`, `description` | Dataset ids kept (`R001`); `description` is untrusted |
 | `dishes` | `id`, `restaurant_id`, `name`, `price`, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`, `prep_minutes`, `rating` | Dataset ids kept (`D0001`); `veg_type` is `veg`, `egg` or `nonveg`; spice runs 0 to 5 |
 | `carts` | `id`, `user_id` (unique), `restaurant_id`, `version`, `constraints`, `updated_at` | One cart row per user, one restaurant per cart. `version` rises on every change and is never reset, even when the cart is emptied |
+| `group_orders`, `group_members`, `group_items` | A link to the host's cart, its guests with their diet and allergens, and who added what | One open group per host; `group_items` rows go with the cart item. See [Group orders](#group-orders) |
 | `cart_items` | `cart_id`, `dish_id`, `quantity`, `updated_at` | Unique on (`cart_id`, `dish_id`); `updated_at` finds the last item changed |
 | `confirmations` | `id`, `user_id`, `cart_hash`, `total`, `stage`, `expires_at`, `consumed_at`, `superseded_at` | See section 8 |
 | `orders` | `id`, `user_id`, `restaurant_id`, `confirmation_id` (unique), `status`, `total`, `address`, `lat`, `lng`, `prep_minutes`, `travel_minutes`, `next_transition_at` | The unique key stops duplicate orders. The address and times are snapshots, so later profile or menu changes don't affect the order |
@@ -159,6 +160,8 @@ Allergens in **user profiles** also need normalising, because people and test pr
 | `GET /api/cart`, `POST /api/cart/items`, `PATCH`, `DELETE /api/cart/items/:dish_id`, `DELETE /api/cart/items` | Cart: view, add, set a quantity, remove one dish, empty it |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview, then place with a confirmation id |
 | `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | History, tracking, cancellation |
+| `GET`, `POST`, `DELETE /api/group-order` | For the host: the current group order, start one, end it |
+| `GET /api/group`, `POST /api/group/join`, `GET /api/group/menu`, `POST /api/group/items`, `DELETE /api/group/items/:dish_id` | For guests: see the order, join, read the menu, add a dish, take it back. Needs `x-group-token`, and `x-guest-key` after joining |
 | `POST /api/chat` | Genie turn, streamed as SSE |
 | `GET /api/conversations/latest` | The latest Genie conversation, so a reloaded page carries on: messages, tool steps and any preview awaiting a yes |
 | `GET /api/events` | Order status changes for this user, over SSE |
@@ -247,8 +250,9 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 | `track_order` | `order_id` (default: latest) | `order` with `status`, `history[]`, `eta_minutes`; `other_active_order_ids[]` |
 | `cancel_order` | `order_id` | `order` |
 | `update_cart_item` (extra) | `dish_id`, `quantity` (0 removes) | `cart` |
+| `get_usual` (extra) | none | `dishes[]`, most ordered first, each with `times_ordered` and a `problem` if it cannot be ordered now |
 
-`update_cart_item` is the one addition to the required eight. Without it, "make it two" and "swap the paneer" would need `add_to_cart` to carry several meanings.
+`update_cart_item` and `get_usual` are additions to the required eight. `get_usual` answers "my usual" (section 10). Without `update_cart_item`, "make it two" and "swap the paneer" would need `add_to_cart` to carry several meanings.
 
 Behaviours worth noting:
 
@@ -395,7 +399,7 @@ The model does not decide whether the user agreed:
 
 - `place_order` is **withheld from the model** by default.
 - It becomes available only when a preview is pending from the previous turn **and** the user clicked Confirm or sent a message that is entirely an approved affirmative.
-- The approved list is short and tested: "yes", "yeah", "yep", "ok", "okay", "confirm", "go ahead", "place the order", "haan" and 👍. Case, spaces, full stops and exclamation marks are ignored. Anything else, including "yes?", is not consent.
+- The approved list is short and tested: "yes", "yeah", "yep", "ok", "okay", "confirm", "go ahead", "place the order" and 👍, plus Hinglish and Hindi such as "haan", "haan, kar do", "theek hai" and "हाँ". Case, spaces, full stops and exclamation marks are ignored. Anything else is not consent, including "yes?" and "do kar do" ("make it two").
 - The preview must be in the last assistant message. A "yes" to a later clarifying question does not count.
 - The runtime supplies the stored confirmation id and ignores any id the model provides.
 - "Yes, but make it two" is not a plain yes. It is handled as an edit, which leads to a new preview.
@@ -423,13 +427,23 @@ The current cart, with dish ids, is supplied on every turn. "Make it two" resolv
 
 ### Preference memory (G2)
 
-Not built yet; it is the first Phase 10 extra. The plan: "your usual" comes from a query over past orders, the most frequent recent dishes, rechecked against the current profile and open status. No separate memory store is needed.
+"My usual" comes from the user's last 20 orders, without cancelled ones: the five dishes ordered most often, the latest first in a tie. Each is checked again against the current profile, city and opening status, and comes back with a `problem` if it cannot be ordered, so Genie can say why and offer another. There is no separate memory store.
+
+### Hinglish
+
+The prompt tells Genie to reply in the user's language and script, and to search with English menu words. Search also understands common words by itself, such as teekha, meetha, murgh, anda and jhinga, and allergens can be named in Hindi. Consent stays a list in code.
+
+### Time of day
+
+Each turn tells the model the time in India, whatever the server's time zone, and two dishes that suit it. It uses them only if the user named no dish, cuisine or meal. Menus differ by city, so the two are chosen to leave no city without one; a test checks this.
 
 ## 11. Web app
 
 | Area | Behaviour |
 |---|---|
-| Chat | Streams text; typed input (spoken input is a Phase 10 extra) |
+| Chat | Streams text; typed or spoken input; opening suggestions by time of day, and "My usual" after a first order |
+| Voice | Uses the browser's own speech recognition and voice. What was heard appears in the message box for two seconds before it is sent, and can be cancelled. While an order waits for a yes, unclear speech is never sent by itself. Spoken messages get spoken replies. If speech is unsupported or refused, typing works as before. Chrome and some other browsers send the audio to their own servers to recognise it |
+| Group order | The host starts it beside the cart and shares a link. Guests use a page of their own, without an account |
 | Tool trace (G1) | Collapsible steps such as "Searched for 'masala dosa': 2 restaurants, 15 matching dishes" |
 | Cart panel | Updates from `cart_updated` events; quantities are editable directly. On a phone it opens from a Cart button |
 | Preview card | Items, total, ETA, address, warnings, Confirm and Edit. Confirm sends `confirm: true`. After a cart edit the card asks for a new preview instead |
@@ -557,15 +571,27 @@ flowchart LR
 | Our own agent loop | LangGraph or an agent framework | The loop is short, and the confirmation gate stays easy to read and test |
 | One service | Separate services | Less to deploy and fewer failure points; module boundaries still allow a split |
 
+### Group orders
+
+A friend opens a link and adds dishes to the host's cart.
+
+- **There is still one cart, with one owner.** Checkout, the confirmation id and the rest did not change. `group_orders` holds the link, `group_members` the guests, and `group_items` who added what; its rows go when the dish leaves the cart.
+- **Everyone's rules apply to every dish.** `load_shopper` adds each guest's diet and allergens to the host's own. Search, menus, the cart, the preview and placing therefore all follow the strictest combination, for Genie and any other MCP client too. A guest whose allergy conflicts with a dish already in the cart blocks the preview, and also blocks a confirmation made before they joined.
+- **Rules outlast the link.** A link works for three hours. After that nobody can join or add, but the guests' rules apply until the host orders or ends the group, so food chosen by a guest is never checked against less than they told us.
+- **Guests have no account.** They give a name, a diet and allergies, and get a random key, stored as a hash. It only lets them add dishes and take back their own. They never see the address or a confirmation id, and no route lets them order.
+- **The link's token follows a `#`** and travels to the API in a header, so it is not written to the logs.
+- **Guests' names never reach a model.** Their allergies do, because the host's assistant must respect them, so there is little room for text of their own: three allergies beyond our list, of up to two words each. Nothing a guest writes can place an order; that still needs the host's own yes.
+- **Every change locks the host's cart first,** so nobody can join or add a dish while the order is being placed.
+- **Limits:** the host adds the first dish, which chooses the restaurant; 20 guests; a guest cannot change their diet or allergies after joining, or leave.
+
 ### Bonus scope
 
-None of these is built yet. Start with the features that need the least new architecture:
+All of these are built except suggestions by weather. They were added in this order, starting with those that needed the least new architecture:
 
 1. **Hinglish:** prompt support, extra affirmatives and eval cases.
-2. **Time-of-day suggestions:** pass local time to the agent.
+2. **Time-of-day suggestions:** the time in India, passed to the agent.
 3. **Voice:** browser speech recognition and synthesis. Support varies by browser, so typing always remains available.
-
-Group orders come last. They need shared carts and the combined allergens and diets of every participant, which changes the ownership model.
+4. **Group orders:** guests add to the host's cart by link, under everyone's combined rules.
 
 ## 16. Dataset findings
 
@@ -611,5 +637,6 @@ The project was built in this order, as the [implementation plan](implementation
 | M5 Guardrails | 8, 9 |
 | M6 Evals | 13 |
 | G1, G3 | 10, 11 |
-| G2 (not built yet) | 10 |
+| G2 | 10 |
+| Bonus features | 10, 11, 15 |
 | Eval token contract | 6, 7, 12 |

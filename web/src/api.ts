@@ -110,6 +110,14 @@ export interface LatestConversation {
   chat_available: boolean;
 }
 
+export interface HostGroup {
+  token: string;
+  expires_at: string;
+  link_expired: boolean;
+  guests: string[];
+  added: { dish_id: string; name: string; quantity: number }[];
+}
+
 export interface TokenStatus {
   active: boolean;
   created_at: string | null;
@@ -141,13 +149,18 @@ export async function problemFrom(response: Response): Promise<ApiError> {
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -181,6 +194,10 @@ export const api = {
   cancelOrder: (id: string) =>
     request<unknown>('POST', `/api/orders/${encodeURIComponent(id)}/cancel`),
   latestConversation: () => request<LatestConversation>('GET', '/api/conversations/latest'),
+  group: () => request<HostGroup | null>('GET', '/api/group-order'),
+  startGroup: (hostName: string) =>
+    request<HostGroup>('POST', '/api/group-order', { host_name: hostName }),
+  endGroup: () => request<void>('DELETE', '/api/group-order'),
   tokenStatus: () => request<TokenStatus>('GET', '/api/mcp-tokens'),
   newToken: () => request<{ token: string; note: string }>('POST', '/api/mcp-tokens'),
   revokeToken: () => request<void>('DELETE', '/api/mcp-tokens'),

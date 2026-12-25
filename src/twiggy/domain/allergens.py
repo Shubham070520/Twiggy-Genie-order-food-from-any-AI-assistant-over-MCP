@@ -13,18 +13,19 @@ FISH = "fish"  # The dataset has no tag for it, so only names can reveal it.
 
 _NAMES: dict[tuple[str, ...], str] = {
     (Allergen.DAIRY,): (
-        "dairy, milk, lactose, casein, whey, cheese, paneer, butter, buttermilk, ghee, curd, dahi, "
-        "yogurt, yoghurt, cream, malai, rasmalai, khoya, mawa, lassi, raita, kheer, kulfi, custard"
+        "dairy, milk, doodh, lactose, casein, whey, cheese, paneer, butter, buttermilk, ghee, "
+        "curd, dahi, yogurt, yoghurt, cream, malai, rasmalai, khoya, mawa, lassi, raita, kheer, "
+        "kulfi, custard"
     ),
-    (Allergen.EGG,): "egg, anda, omelette, omelet, mayonnaise, mayo",
+    (Allergen.EGG,): "egg, anda, ande, omelette, omelet, mayonnaise, mayo",
     (Allergen.GLUTEN,): (
         "gluten, wheat, maida, atta, barley, rye, semolina, sooji, suji, rava, bread, naan, roti, "
         "chapati, paratha, celiac, coeliac"
     ),
     (Allergen.PEANUT,): "peanut, groundnut, ground nut, moongphali, mungfali, peanut butter",
     (Allergen.SHELLFISH,): (
-        "shellfish, shell fish, crustacean, mollusc, mollusk, prawn, shrimp, crab, lobster, "
-        "crayfish, squid, calamari, clam, mussel, oyster, scallop"
+        "shellfish, shell fish, crustacean, mollusc, mollusk, prawn, shrimp, jhinga, crab, "
+        "lobster, crayfish, squid, calamari, clam, mussel, oyster, scallop"
     ),
     (Allergen.SOY,): "soy, soya, soybean, soyabean, soy bean, soya bean, tofu, soy milk, soya milk",
     (Allergen.TREE_NUT,): (
@@ -34,8 +35,8 @@ _NAMES: dict[tuple[str, ...], str] = {
     ),
     (Allergen.PEANUT, Allergen.TREE_NUT): "nut, dry fruit",
     (FISH,): (
-        "fish, salmon, tuna, pomfret, surmai, rohu, hilsa, ilish, basa, bangda, mackerel, sardine, "
-        "anchovy, bombil"
+        "fish, machli, machhli, salmon, tuna, pomfret, surmai, rohu, hilsa, ilish, basa, bangda, "
+        "mackerel, sardine, anchovy, bombil"
     ),
     (Allergen.SHELLFISH, FISH): "seafood, sea food",
     # Not dairy, although it says milk.
@@ -83,6 +84,11 @@ def normalise_allergens(values: Iterable[str]) -> tuple[str, ...]:
             if rest:
                 result.add(" ".join(rest))
     return tuple(sorted(result))
+
+
+def is_known(allergen: str) -> bool:
+    """True for the names in our own table, whether or not menus label them."""
+    return any(allergen in meaning for meaning in _NAMES)
 
 
 def is_tracked(allergen: str) -> bool:

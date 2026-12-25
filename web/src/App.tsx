@@ -3,6 +3,7 @@ import { api, ApiError, type Account } from './api';
 import { AuthPage } from './pages/AuthPage';
 import { ChatPage } from './pages/ChatPage';
 import { ConnectPage } from './pages/ConnectPage';
+import { GroupPage } from './pages/GroupPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ErrorNote, messageOf, Spinner } from './ui';
@@ -21,6 +22,11 @@ function currentPath(): Path {
 }
 
 export function App() {
+  // Guests of a group order have no account, so their page skips signing in.
+  return window.location.pathname === '/group' ? <GroupPage /> : <MemberApp />;
+}
+
+function MemberApp() {
   // undefined while loading, null when signed out.
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);

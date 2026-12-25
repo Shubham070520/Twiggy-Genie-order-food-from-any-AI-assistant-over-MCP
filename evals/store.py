@@ -14,7 +14,7 @@ from typing import Any
 from evals.cases import Case
 from evals.client import ToolUse, Turn
 from evals.report import case_record, markdown, summarize
-from evals.runner import YES, CaseRun
+from evals.runner import CaseRun
 from evals.score import score
 
 Record = dict[str, Any]
@@ -47,7 +47,7 @@ def rescore(cases: Sequence[Case], records: Sequence[Record]) -> list[Record]:
         for saved in record["turns"]:
             tools = [ToolUse(**tool) for tool in saved["tools"]]
             turn = Turn(**{**saved, "tools": tools})
-            turn.after_preview = waiting and turn.user == YES
+            turn.after_preview = waiting and turn.user == run.case.yes
             waiting = turn.awaiting_confirmation
             run.turns.append(turn)
         result.append(record | case_record(run, score(run)))

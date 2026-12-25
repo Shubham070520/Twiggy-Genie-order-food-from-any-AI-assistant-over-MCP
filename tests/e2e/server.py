@@ -16,11 +16,15 @@ from sqlalchemy import make_url, text
 
 from tests.e2e.demo_model import DemoModel
 from twiggy import db
+from twiggy.api.limits import Limits, Rule
 from twiggy.app import create_app
 from twiggy.config import Settings
 from twiggy.db import migrate
 from twiggy.db.dataset import load_catalogue
 from twiggy.db.seed import seed
+
+# Every test signs up from this computer, which soon passes the normal limit.
+LIMITS = Limits(sign_up=Rule(1000, 60), sign_up_overall=Rule(1000, 60))
 
 
 def main() -> None:
@@ -58,7 +62,7 @@ def main() -> None:
             public_url=f"http://localhost:{args.port}",
             sim_speed=args.sim_speed,
         )
-        app = create_app(settings, chat_model=DemoModel())
+        app = create_app(settings, chat_model=DemoModel(), limits=LIMITS)
         uvicorn.run(
             app,
             host="127.0.0.1",

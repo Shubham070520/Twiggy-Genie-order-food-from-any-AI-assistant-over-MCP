@@ -13,7 +13,7 @@ from twiggy import db, simulator
 from twiggy.agent.connect import in_process
 from twiggy.agent.model import ChatModel, GroqModel
 from twiggy.agent.runtime import Genie
-from twiggy.api import accounts, chat, events, shopping
+from twiggy.api import accounts, chat, events, groups, shopping
 from twiggy.api.errors import add_error_handlers
 from twiggy.api.limits import BodySizeLimit, Limits, RateLimiter
 from twiggy.api.middleware import RequestContextMiddleware
@@ -112,6 +112,8 @@ def create_app(
     app.include_router(shopping.router)
     app.include_router(chat.router)
     app.include_router(events.router)
+    app.include_router(groups.router)
+    app.include_router(groups.guests)
     # The endpoint checks its own bearer token, so it works for any MCP client.
     app.router.routes.append(Route("/mcp", mcp, include_in_schema=False))
 

@@ -4,6 +4,7 @@ import asyncio
 import json
 import math
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -598,3 +599,45 @@ async def test_searches_are_small_and_capped_for_each_message(
     # The next message may search again.
     model.then(use(search), say("Here you go."))
     assert [d["code"] for d in of(await chat(app, token, "again"), "tool_result")] == [None]
+
+
+# --- Extras
+
+
+async def test_my_usual_uses_past_orders(app: FastAPI, model: ScriptedModel, token: str) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(use(("place_order", {})), say("Placed."))
+    await chat(app, token, "haan, kar do", conversation_id=conversation)
+    assert len(await orders(app, token)) == 1
+
+    model.then(
+        use(("get_usual", {})),
+        lambda messages: use(
+            ("add_to_cart", {"dish_id": last_result(messages, "get_usual")["dishes"][0]["dish_id"]})
+        ),
+        use(("preview_order", {})),
+        say("Your usual. Shall I place it?"),
+    )
+    events = await chat(app, token, "my usual please")
+    assert of(events, "tool_result")[0]["summary"] == "Looked at past orders: 1 usual dishes"
+    assert of(events, "preview")[0]["cart"]["items"][0]["dish_id"] == FIRST.id
+
+
+async def test_ext_03_yes_but_make_it_two_in_hinglish_is_an_edit(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    model.then(say("Making it two."))
+    await chat(app, token, "Haan, lekin do kar do", conversation_id=conversation)
+    assert "place_order" not in model.offered()
+    assert await orders(app, token) == []
+
+
+async def test_the_model_is_told_the_time_in_india(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    app.state.genie._now = lambda: datetime(2026, 12, 25, 2, 30, tzinfo=UTC)
+    model.then(say("Idli?"))
+    await chat(app, token, "something nice")
+    messages, _ = model.calls[-1]
+    assert any("Friday 08:00 in India, breakfast" in str(m["content"]) for m in messages)

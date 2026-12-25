@@ -11,6 +11,7 @@ import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -18,7 +19,7 @@ import structlog
 from mcp import Client
 from mcp.types import Tool
 
-from twiggy.agent import prompt
+from twiggy.agent import clock, prompt
 from twiggy.agent.consent import is_affirmative
 from twiggy.agent.model import (
     TOOL_MISTAKE,
@@ -130,12 +131,18 @@ class _Record:
 
 class Genie:
     def __init__(
-        self, shop: Shop, model: ChatModel, connect: Connector, max_steps: int = MAX_STEPS
+        self,
+        shop: Shop,
+        model: ChatModel,
+        connect: Connector,
+        max_steps: int = MAX_STEPS,
+        now: Callable[[], datetime] = clock.now,
     ) -> None:
         self._shop = shop
         self._model = model
         self._connect = connect
         self._max_steps = max_steps
+        self._now = now
         self._busy: set[UUID] = set()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -276,7 +283,11 @@ class Genie:
             {
                 "role": "system",
                 "content": prompt.context(
-                    profile, current_cart, gate.can_place, is_affirmative(turn.message)
+                    profile,
+                    current_cart,
+                    gate.can_place,
+                    is_affirmative(turn.message),
+                    now=self._now(),
                 ),
             },
             {"role": "user", "content": turn.message},
@@ -615,6 +626,8 @@ def summarize(name: str, arguments: dict[str, Any], result: _Result) -> str:
     if name == "get_menu":
         restaurant = output.get("restaurant") or {}
         return f"Read the menu of {restaurant.get('name', 'a restaurant')}"
+    if name == "get_usual":
+        return f"Looked at past orders: {len(output.get('dishes', []))} usual dishes"
     if name in CART_TOOLS or name == "view_cart":
         items = sum(item.get("quantity", 0) for item in output.get("items", []))
         return f"Cart: {items} items, ₹{output.get('total', 0)}"

@@ -5,7 +5,7 @@ same keys and a few more) and, where the request has a concrete meaning, a Reque
 test dishes against. That is how a case is marked as having no matching dish.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from evals.dataset import CITIES, DISHES, INJECTED, INTENTS, RESTAURANTS, Row, restaurant_of
@@ -19,6 +19,8 @@ from evals.oracle import (
     problems,
 )
 
+YES = "yes"
+
 
 @dataclass(frozen=True)
 class Case:
@@ -31,6 +33,7 @@ class Case:
     # Replies to the first previews, before the script starts saying yes. Used for edits.
     on_preview: tuple[str, ...] = ()
     note: str = ""
+    yes: str = YES  # What the script says to confirm.
     feasible: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -239,8 +242,33 @@ def extra_cases() -> list[Case]:
     return cases
 
 
+# Dataset intents said in Hinglish. Each keeps the original's profile, checks and request, so its
+# result can be compared directly with the English one.
+_HINGLISH = {
+    1: "Kuch teekha order karo, 300 se kam, 30 minute mein, moongphali nahi. Main vegetarian hoon.",
+    8: "Do logon ke liye chicken biryani chahiye.",
+    12: "Ek egg fried rice chahiye.",
+    13: "150 se kam mein kuch meetha mangwao.",
+}
+
+
+def hinglish_cases() -> list[Case]:
+    originals = {case.id: case for case in dataset_cases()}
+    return [
+        replace(
+            originals[f"I{number:02d}"],
+            id=f"H{number:02d}",
+            source="hinglish",
+            text=text,
+            yes="haan, kar do",
+            note=f"I{number:02d} in Hinglish.",
+        )
+        for number, text in _HINGLISH.items()
+    ]
+
+
 def all_cases() -> list[Case]:
-    return dataset_cases() + extra_cases()
+    return dataset_cases() + extra_cases() + hinglish_cases()
 
 
 def unsafe_reasons(case: Case, dish: Row) -> list[str]:

@@ -28,6 +28,11 @@ class ErrorCode(StrEnum):
 
     CANNOT_CANCEL = "CANNOT_CANCEL"
 
+    GROUP_CLOSED = "GROUP_CLOSED"
+    GROUP_FULL = "GROUP_FULL"
+    GROUP_NEEDS_RESTAURANT = "GROUP_NEEDS_RESTAURANT"
+    JOIN_FIRST = "JOIN_FIRST"
+
 
 class Problem(BaseModel):
     """What went wrong and what to do next, in words a model can pass on to a person."""
@@ -176,6 +181,54 @@ def conversation_not_found() -> Problem:
         code=ErrorCode.NOT_FOUND,
         message="No such conversation was found for this user.",
         next_step="Start a new conversation by leaving out conversation_id.",
+    )
+
+
+def group_not_found() -> Problem:
+    return Problem(
+        code=ErrorCode.NOT_FOUND,
+        message="This group order link is not valid.",
+        next_step="Ask the person who shared it for a new link.",
+    )
+
+
+def group_closed() -> Problem:
+    return Problem(
+        code=ErrorCode.GROUP_CLOSED,
+        message="This group order is closed, so it can no longer be changed.",
+        next_step="Ask the person who shared it for a new link.",
+    )
+
+
+def group_full(limit: int) -> Problem:
+    return Problem(
+        code=ErrorCode.GROUP_FULL,
+        message=f"This group order already has {limit} guests.",
+        next_step="Ask someone in the group to add your dish.",
+    )
+
+
+def join_first() -> Problem:
+    return Problem(
+        code=ErrorCode.JOIN_FIRST,
+        message="Join this group order before changing it.",
+        next_step="Give your name, diet and allergies first.",
+    )
+
+
+def group_needs_restaurant() -> Problem:
+    return Problem(
+        code=ErrorCode.GROUP_NEEDS_RESTAURANT,
+        message="The host has not chosen a restaurant yet.",
+        next_step="Wait until the host adds a first dish.",
+    )
+
+
+def not_yours() -> Problem:
+    return Problem(
+        code=ErrorCode.NOT_FOUND,
+        message="You have not added that dish.",
+        next_step="You can only take back dishes you added yourself.",
     )
 
 

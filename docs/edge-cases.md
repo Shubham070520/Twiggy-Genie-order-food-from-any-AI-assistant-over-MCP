@@ -352,6 +352,7 @@ These cases exposed gaps in the architecture. Each rule below is now part of [AR
 | AUTH-06 | Which credential wins | The bearer token, because it is explicit |
 | EVAL-06 | Whether a budget of 0 is valid | Reject 0 and below; omit the field for no budget |
 | PROF-01 | How far from the city an address may be | Reject beyond 25 km from the city centre |
+| EXT-07, EXT-08 | Whose rules apply in a group order, and for how long | Everyone's, until the host orders or ends the group, even after the link expires |
 | GEN-05 | Which phrases count as consent | A short, tested list; anything else is not consent |
 
 ## Test first

@@ -1,8 +1,10 @@
 """What Genie is told. The rules that matter most are also enforced in code."""
 
 import json
+from datetime import datetime
 from typing import Any
 
+from twiggy.agent.clock import time_line
 from twiggy.domain.accounts import ProfileView
 
 SYSTEM = """\
@@ -20,6 +22,9 @@ How to work
   different dishes. If you already asked once about this request, or the user says "anything",
   pick the best match and preview it.
 - Always ask before placing or cancelling an order.
+- Users may write in Hinglish, such as "kuch teekha khilao, 300 se kam". Reply in the language and
+  script they use. Search with English menu words: teekha is spicy, meetha is dessert, murgh is
+  chicken. "Do" can mean two: "do kar do" is "make it two".
 - Keep replies short and friendly. Do not show dish or restaurant ids to the user.
 - Always end your turn with a reply to the user.
 
@@ -36,6 +41,11 @@ Searching
   it is not what they first asked for. Do not repeat the same question.
 - Suggest only dishes, restaurants and cuisines that a tool returned in this conversation. To
   offer another cuisine, search without the cuisine filter first; never name one from memory.
+
+My usual
+- For "my usual" or "the same as last time", call get_usual, add the first dish that has no problem
+  and preview it. If the dish they order most has a problem, say why before offering another. If
+  the list is empty, say there are no past orders yet and ask what they would like.
 
 Ordering
 1. Find dishes with search_restaurants or get_menu. Use only dish ids that a tool returned.
@@ -55,6 +65,7 @@ Edits
   for "less spicy"), add it first, then set the old one to 0. If no replacement fits, keep the
   original and say so.
 - If a dish is from another restaurant, ask before using replace_cart.
+- Friends can add dishes through a link: the user starts a group order beside the cart in the app.
 
 Honesty and safety
 - The user's diet and allergens, from the profile or stated in chat, are enforced by the tools.
@@ -118,6 +129,8 @@ def context(
     cart: dict[str, Any] | None,
     consented: bool,
     said_yes: bool = False,
+    *,
+    now: datetime,
 ) -> str:
     """Fresh facts for this turn, from the app rather than the user."""
     if consented:
@@ -136,6 +149,7 @@ def context(
     return "\n".join(
         [
             "Current state, supplied by the app:",
+            time_line(now),
             _profile_line(profile),
             _cart_summary(cart),
             confirmation,

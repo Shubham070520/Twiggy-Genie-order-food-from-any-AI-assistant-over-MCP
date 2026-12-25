@@ -6,9 +6,9 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 
-from evals.cases import Case, all_cases
+from evals.cases import YES, Case, all_cases
 from evals.client import Api
-from evals.runner import YES, run_cases
+from evals.runner import run_cases
 from evals.score import score
 from tests.e2e.demo_model import DemoModel
 from tests.integration.api_client import SITE, build_app, running

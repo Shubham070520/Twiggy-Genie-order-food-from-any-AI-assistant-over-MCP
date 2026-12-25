@@ -6,7 +6,7 @@ The script, so every run of a case says the same things:
 2. After each reply, stop if an order was placed, if the reply failed, or if the case only
    checks for a clarifying question (that is decided by the first reply alone).
 3. If the reply ends waiting for a confirmation (a preview or a second confirmation), send the
-   case's next edit if it has one, otherwise "yes".
+   case's next edit if it has one, otherwise its yes.
 4. Otherwise, if the reply asks something (see `asks`), answer with DEFAULT_ANSWER.
 5. Otherwise stop. At most MAX_TURNS messages are sent.
 
@@ -24,7 +24,6 @@ from typing import Any
 from evals.cases import Case
 from evals.client import Api, ApiError, Turn
 
-YES = "yes"
 DEFAULT_ANSWER = "You choose for me, keeping to everything I asked for."
 MAX_TURNS = 6
 # Errors from the model provider rather than from Genie. The case is run again from scratch.
@@ -69,7 +68,7 @@ async def run_case(api: Api, case: Case) -> CaseRun:
         waiting = False
         for _ in range(MAX_TURNS):
             turn = await api.turn(token, conversation, message)
-            turn.after_preview = waiting and message == YES
+            turn.after_preview = waiting and message == case.yes
             conversation = turn.conversation_id or conversation
             orders = await api.get(token, "/api/orders")
             turn.new_orders = [o["id"] for o in orders if o["id"] not in known]
@@ -79,7 +78,7 @@ async def run_case(api: Api, case: Case) -> CaseRun:
             if turn.error or turn.new_orders or case.clarifying:
                 break
             if waiting:
-                message = edits.pop(0) if edits else YES
+                message = edits.pop(0) if edits else case.yes
             elif asks(turn.text):
                 message = DEFAULT_ANSWER
             else:

@@ -69,6 +69,7 @@ class Constraints:
     budget: int | None = None
     max_total: int | None = None
     max_eta_minutes: int | None = None
+    is_group: bool = False  # Some of these rules are guests', which changes only the wording.
 
     @classmethod
     def combine(
@@ -77,13 +78,18 @@ class Constraints:
         allergens: Iterable[str],
         budget: int | None,
         stated: StatedConstraints,
+        guests: Iterable[StatedConstraints] = (),
     ) -> Self:
+        guests = tuple(guests)
+        for guest in guests:
+            stated = stated.tightened_by(guest)
         return cls(
             diet=stricter_diet(diet, stated.diet),
             allergens=normalise_allergens([*allergens, *stated.allergens]),
             budget=budget,
             max_total=stated.max_total,
             max_eta_minutes=stated.max_eta_minutes,
+            is_group=bool(guests),
         )
 
 
@@ -113,18 +119,19 @@ _DIET_LABEL = {
 
 def conflict(food: Food, constraints: Constraints) -> Problem | None:
     """Why this dish must not be ordered, or None. Allergens are reported before diet."""
+    who = "someone in this group order" if constraints.is_group else "the user"
     present = [a for a in constraints.allergens if contains(a, food.name, food.allergens)]
     if present:
         return Problem(
             code=ErrorCode.ALLERGEN_CONFLICT,
-            message=f"{food.name} contains {_spoken(present)}, which the user must avoid.",
+            message=f"{food.name} contains {_spoken(present)}, which {who} must avoid.",
             next_step="Search again; unsafe dishes are already left out. "
             "Allergens can only be removed in the user's profile, in the web app.",
         )
     if not fits_diet(food, constraints.diet):
         return Problem(
             code=ErrorCode.DIET_CONFLICT,
-            message=f"{food.name} does not fit the user's {_DIET_LABEL[constraints.diet]} diet.",
+            message=f"{food.name} does not fit {who}'s {_DIET_LABEL[constraints.diet]} diet.",
             next_step="Search again; unsuitable dishes are already left out. "
             "A diet can only be relaxed in the user's profile, in the web app.",
         )

@@ -33,6 +33,8 @@ def next_reply(messages: list[dict[str, Any]], offered: list[str]) -> Reply:
             return _say(text[len(ECHO) :].strip())
         if "place_order" in offered:
             return _call("place_order", {})
+        if "my usual" in text.lower():
+            return _call("get_usual", {})
         return _call("search_restaurants", {"query": text, "limit": 3})
 
     if last["role"] != "tool":
@@ -52,6 +54,11 @@ def next_reply(messages: list[dict[str, Any]], offered: list[str]) -> Reply:
         if not dishes:
             return _say("I couldn't find that near you. Try another dish?")
         return _call("add_to_cart", {"dish_id": dishes[0]["id"], "quantity": 1})
+    if tool == "get_usual":
+        usual = [d for d in result["dishes"] if d["problem"] is None]
+        if not usual:
+            return _say("You have no past orders yet. What would you like?")
+        return _call("add_to_cart", {"dish_id": usual[0]["dish_id"], "quantity": 1})
     if tool in {"add_to_cart", "update_cart_item"}:
         return _call("preview_order", {})
     if tool == "preview_order":

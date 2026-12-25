@@ -67,7 +67,7 @@ async def test_lists_every_required_tool_with_schemas_and_hints(app: FastAPI) ->
     async with mcp_client(app, await eval_token(app)) as mcp:
         tools = {tool.name: tool for tool in (await mcp.list_tools()).tools}
 
-    assert set(tools) == REQUIRED | {"update_cart_item"}
+    assert set(tools) == REQUIRED | {"update_cart_item", "get_usual"}
     for tool in tools.values():
         assert tool.description
         assert tool.input_schema["type"] == "object"

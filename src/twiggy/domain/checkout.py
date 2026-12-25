@@ -26,7 +26,7 @@ from twiggy.db.models import (
     Profile,
     Restaurant,
 )
-from twiggy.domain import errors, eta
+from twiggy.domain import errors, eta, groups
 from twiggy.domain.cart import (
     CartState,
     CartView,
@@ -258,6 +258,7 @@ async def place_order(shop: Shop, user_id: UUID, confirmation_id: str) -> Placem
             )
         change = await _create_order(connection, shop, user_id, confirmation.id, state)
         await empty_cart(connection, cart_id, state.shopper.stated)
+        await groups.finish(connection, user_id, ordered=True)
         order = await load_order(connection, change.order_id, shop.sim_speed)
     shop.events.publish([change])
     return Placement(status="placed", message="The order was placed.", order=order)
