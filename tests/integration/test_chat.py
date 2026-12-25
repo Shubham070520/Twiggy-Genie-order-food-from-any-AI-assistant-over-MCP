@@ -494,6 +494,25 @@ async def test_the_app_says_nothing_about_guesses_or_unknown_words_or_real_dishe
     assert text(await chat(app, token, message)) == "What would you like?"
 
 
+LEFT_OUT = "Sorry, your allergies rule out egg, so I looked for fried rice without it.\n\n"
+
+
+async def test_the_app_says_when_an_unsafe_part_of_the_request_was_dropped(
+    app: FastAPI, model: ScriptedModel
+) -> None:
+    token = await eval_token(app, diet="nonveg", allergens=["egg"], city="Chennai")
+    search = use(("search_restaurants", {"query": "fried rice"}))
+    model.then(search, say("How about Schezwan Fried Rice?"))
+    events = await chat(app, token, "egg fried rice please")
+    assert text(events) == LEFT_OUT + "How about Schezwan Fried Rice?"
+    note = last_result(model.calls[1][0], "search_restaurants")
+    assert LEFT_OUT.strip() in note["app_note"]
+    assert note["restaurants"]
+
+    model.then(search, say("Here you go."))
+    assert text(await chat(app, token, "fried rice please")) == "Here you go."
+
+
 async def test_a_failure_after_placing_still_says_the_order_was_placed(
     app: FastAPI, model: ScriptedModel, token: str
 ) -> None:

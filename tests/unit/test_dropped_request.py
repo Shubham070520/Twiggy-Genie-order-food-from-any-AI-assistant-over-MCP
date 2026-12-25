@@ -1,0 +1,37 @@
+"""Noticing that a search left out part of the request because the user must not eat it."""
+
+import pytest
+
+from twiggy.domain.matching import dropped_request, search_words
+from twiggy.domain.types import Diet
+
+NONVEG, VEG, EGG = Diet.NONVEG, Diet.VEG, Diet.EGGETARIAN
+
+
+@pytest.mark.parametrize(
+    ("message", "query", "diet", "allergens", "said"),
+    [
+        ("egg fried rice please", "fried rice", NONVEG, ["egg"], "your allergies rule out egg"),
+        ("Ek anda fried rice", "fried rice", NONVEG, ["egg"], "your allergies rule out egg"),
+        ("cashew curry", "curry", NONVEG, ["tree_nut"], "your allergies rule out tree nut"),
+        ("mushroom rice", "rice", VEG, ["mushroom"], "your allergies rule out mushroom"),
+        ("murgh biryani", "biryani", VEG, [], "your diet rules out chicken"),
+        ("egg biryani", "biryani", VEG, [], "your diet rules out egg"),
+        ("egg biryani", "biryani", EGG, [], None),
+        ("egg fried rice", "fried rice", NONVEG, [], None),
+        # The whole request was searched for, or something else was.
+        ("egg fried rice", "egg fried rice", NONVEG, ["egg"], None),
+        ("egg fried rice", "dosa", NONVEG, ["egg"], None),
+        ("egg fried rice", "", NONVEG, ["egg"], None),
+        # Ruled out by the user, or in another part of the message.
+        ("fried rice without egg", "fried rice", NONVEG, ["egg"], None),
+        ("I'm allergic to egg, fried rice please", "fried rice", NONVEG, ["egg"], None),
+        ("fried rice, anda nahi", "fried rice", NONVEG, ["egg"], None),
+        # Peanut butter is not dairy.
+        ("peanut butter toast", "toast", NONVEG, ["dairy"], None),
+    ],
+)
+def test_what_was_dropped(
+    message: str, query: str, diet: Diet, allergens: list[str], said: str | None
+) -> None:
+    assert dropped_request(message, search_words(query), diet, allergens) == said

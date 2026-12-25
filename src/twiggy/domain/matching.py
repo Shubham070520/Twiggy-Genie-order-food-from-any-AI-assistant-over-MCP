@@ -3,11 +3,13 @@
 Queries are compared in Python and never become part of an SQL pattern.
 """
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 
+from twiggy.domain.allergens import normalise_allergens
 from twiggy.domain.records import DishRecord
 from twiggy.domain.text import words
-from twiggy.domain.types import VegType
+from twiggy.domain.types import Diet, VegType
 
 _SPELLINGS = {
     variant: usual
@@ -75,6 +77,40 @@ def all_known(wanted: Sequence[str], names: Iterable[str]) -> bool:
     """True if every word appears in some dish or cuisine name, so "dessert" but not "light"."""
     present = {word for name in names for word in words(name)}
     return bool(wanted) and all(_has_word(word, tuple(present)) for word in wanted)
+
+
+_CLAUSE = re.compile(r"[.,;:!?\n]|\bbut\b", re.IGNORECASE)
+# With one of these, the user is ruling the food out, not asking for it. "t" is from "don't".
+_RULED_OUT = set(words("no not t without free allergic allergy avoid except nahi nahin bina"))
+_MEAT = {"chicken", "mutton", "lamb", "fish", "prawn", "meat", "keema"}
+
+
+def dropped_request(
+    message: str, searched: Sequence[str], diet: Diet, allergens: Iterable[str]
+) -> str | None:
+    """What the user asked for that a search left out because they must not eat it.
+
+    "egg fried rice" searched as "fried rice" finds a safe dish, but not the one asked for.
+    """
+    for clause in _CLAUSE.split(message):
+        asked = search_words(clause)
+        if not searched or not set(searched) <= set(asked) or _RULED_OUT & set(words(clause)):
+            continue
+        extra = {*normalise_allergens([clause]), *asked}
+        extra -= {*normalise_allergens([" ".join(searched)]), *searched}
+        avoided = sorted(extra & set(allergens))
+        if avoided:
+            return f"your allergies rule out {_listed(avoided)}"
+        unfit = set() if diet == Diet.NONVEG else set(_MEAT)
+        if diet in {Diet.VEG, Diet.JAIN}:
+            unfit.add("egg")
+        if extra & unfit:
+            return f"your diet rules out {_listed(sorted(extra & unfit))}"
+    return None
+
+
+def _listed(names: Sequence[str]) -> str:
+    return " and ".join(name.replace("_", " ") for name in names)
 
 
 def _has_word(wanted: str, present: Sequence[str]) -> bool:

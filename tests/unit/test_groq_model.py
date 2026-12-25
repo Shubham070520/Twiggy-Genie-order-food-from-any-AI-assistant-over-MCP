@@ -10,6 +10,7 @@ from twiggy.agent.model import (
     RATE_LIMIT_ATTEMPTS,
     RATE_LIMIT_MAX_WAIT,
     RATE_LIMITED,
+    TOOL_MISTAKE,
     GroqModel,
     ModelError,
     Reply,
@@ -112,3 +113,43 @@ async def test_a_request_too_large_for_the_limit_is_busy_not_unreachable() -> No
     with pytest.raises(ModelError) as error:
         await answer(model)
     assert error.value.code == RATE_LIMITED
+
+
+def tool(name: str, **properties: Any) -> dict[str, Any]:
+    parameters = {"type": "object", "properties": properties}
+    return {"type": "function", "function": {"name": name, "parameters": parameters}}
+
+
+TOOLS = [tool("preview_order"), tool("add_to_cart", dish_id={"type": "string"})]
+
+
+def rejected(generation: str) -> APIStatusError:
+    response = httpx2.Response(400, request=httpx2.Request("POST", URL))
+    body = {"code": "tool_use_failed", "failed_generation": generation}
+    return APIStatusError("bad call", response=response, body=body)
+
+
+async def test_a_badly_written_call_without_arguments_is_repaired() -> None:
+    # As Groq reported it on 25 December 2026.
+    model, _, calls = model_failing([rejected('{"name": "preview_order", "arguments": {""}"}')])
+    pieces = [p async for p in model.stream([], TOOLS)]
+    assert len(calls) == 1
+    reply = pieces[-1]
+    assert isinstance(reply, Reply)
+    assert [(c.name, c.arguments) for c in reply.tool_calls] == [("preview_order", "{}")]
+
+
+@pytest.mark.parametrize(
+    "generation",
+    [
+        '{"name": "add_to_cart", "arguments": {"dish_id"}}',  # Its arguments matter.
+        '{"name": "place_order", "arguments": {""}}',  # Not offered: nobody has said yes.
+        '{"name": "preview_order", "arguments": {""}} {"name": "add_to_cart"}',
+        "",
+    ],
+)
+async def test_other_bad_calls_are_not_guessed_at(generation: str) -> None:
+    model, _, _ = model_failing([rejected(generation)])
+    with pytest.raises(ModelError) as error:
+        _ = [p async for p in model.stream([], TOOLS)]
+    assert error.value.code == TOOL_MISTAKE

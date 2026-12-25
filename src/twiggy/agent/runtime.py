@@ -32,9 +32,9 @@ from twiggy.agent.model import (
 )
 from twiggy.domain import accounts, cart, conversations
 from twiggy.domain.conversations import StoredMessage, TurnStart
-from twiggy.domain.matching import search_words
+from twiggy.domain.matching import dropped_request, search_words
 from twiggy.domain.shop import Shop
-from twiggy.domain.types import MessageRole
+from twiggy.domain.types import Diet, MessageRole
 
 log = structlog.get_logger()
 
@@ -70,6 +70,7 @@ UNAVAILABLE_NOTE = (
     "The app starts your reply to the user with this: {} Do not repeat it, and do not offer a "
     "higher price or a longer time for it. Only offer dishes that another search returns."
 )
+LEFT_OUT_NOTE = "The app starts your reply to the user with this: {} Do not repeat it."
 REPLY_NUDGE = "Reply to the user now, in a sentence or two, based on the tool results above."
 
 
@@ -103,7 +104,7 @@ class _Gate:
     card: dict[str, Any] | None = None
     searches: int = 0
     # Said by the app before the reply, so that it does not depend on the model.
-    unavailable: str | None = None
+    notice: str | None = None
     told: str = ""
 
 
@@ -317,7 +318,7 @@ class Genie:
                 gate.card = None
                 result, ends_turn = await self._execute(client, tools, call, gate, emit)
                 if call.name == "search_restaurants":
-                    _note_unavailable(turn.message, call, gate, result)
+                    _note_gap(turn.message, call, gate, result)
                 step["calls"].append(
                     {
                         "id": call.id,
@@ -357,8 +358,8 @@ class Genie:
                     if isinstance(piece, Reply):
                         reply = piece
                     else:
-                        if gate.unavailable and not gate.told:
-                            gate.told = f"{gate.unavailable}\n\n"
+                        if gate.notice and not gate.told:
+                            gate.told = f"{gate.notice}\n\n"
                             emit(Event("text_delta", {"text": gate.told}))
                         wrote = True
                         emit(Event("text_delta", {"text": piece}))
@@ -465,21 +466,28 @@ class Genie:
         return None
 
 
-def _note_unavailable(message: str, call: ToolCall, gate: _Gate, result: _Result) -> None:
-    """Has the app say that what the user asked for is not available.
+def _note_gap(message: str, call: ToolCall, gate: _Gate, result: _Result) -> None:
+    """Has the app say that what the user asked for is not available, or was left out as unsafe.
 
     Only when the search used the user's own words: the model also tries guesses of its own.
     """
-    sentence = (result.structured or {}).get("unavailable")
-    if not sentence:
-        return
+    found = result.structured or {}
     arguments = parse_arguments(call.arguments) or {}
     asked = search_words(f"{arguments.get('cuisine') or ''} {arguments.get('query') or ''}")
     if not set(asked) <= set(search_words(message)):
         return
-    gate.unavailable = gate.unavailable or sentence
+    sentence, note = found.get("unavailable"), UNAVAILABLE_NOTE
+    rules = found.get("applied_constraints")
+    if not sentence and rules:
+        dropped = dropped_request(message, asked, Diet(rules["diet"]), rules["allergens"])
+        if dropped:
+            sentence = f"Sorry, {dropped}, so I looked for {' '.join(asked)} without it."
+            note = LEFT_OUT_NOTE
+    if not sentence:
+        return
+    gate.notice = gate.notice or sentence
     result.text = json.dumps(
-        {**for_model(result.structured), "app_note": UNAVAILABLE_NOTE.format(sentence)},
+        {**for_model(found), "app_note": note.format(sentence)},
         ensure_ascii=False,
         separators=(",", ":"),
     )

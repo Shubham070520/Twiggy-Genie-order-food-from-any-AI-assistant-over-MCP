@@ -5,9 +5,11 @@ Groq offers an OpenAI-compatible API, so the OpenAI client is used with Groq's a
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from uuid import uuid4
 
 import structlog
 from openai import APITimeoutError, AsyncOpenAI, OpenAIError, RateLimitError
@@ -163,6 +165,12 @@ class GroqModel:
         except OpenAIError as error:
             if is_rate_limited(error):
                 raise ModelError(RATE_LIMITED, RATE_LIMITED_MESSAGE) from error
+            repaired = _repaired_call(error, tools)
+            if repaired is not None:
+                log.info("model tool call repaired", tool=repaired.name)
+                reply.tool_calls = [repaired]
+                yield reply
+                return
             # Only the error's kind is logged: its message can quote the conversation.
             code = getattr(error, "code", None)
             log.error(
@@ -182,6 +190,23 @@ class GroqModel:
             for index, call in sorted(calls.items())
         ]
         yield reply
+
+
+def _repaired_call(error: OpenAIError, tools: list[dict[str, Any]]) -> ToolCall | None:
+    """The call Groq rejected, if it was one call to a tool that takes no arguments.
+
+    The model sometimes writes `{""}` as the arguments of such a tool. There is nothing to lose by
+    leaving them out, while asking again costs a whole step and can fail the same way.
+    """
+    body = getattr(error, "body", None)
+    if not isinstance(body, dict) or body.get("code") != "tool_use_failed":
+        return None
+    names = re.findall(r'"name"\s*:\s*"(\w+)"', str(body.get("failed_generation") or ""))
+    for tool in tools:
+        function = tool["function"]
+        if names == [function["name"]] and not function["parameters"].get("properties"):
+            return ToolCall(f"call_{uuid4().hex}", function["name"], "{}")
+    return None
 
 
 def _usage(chunk: Any) -> Usage | None:

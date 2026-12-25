@@ -50,7 +50,9 @@ GAP = re.compile(
     r"there (is|are) no|none of|unavailable|closed|sorry|unfortunately|instead|"
     # "No Chinese restaurants in ...", only where a sentence starts, so that "a dosa with no
     # peanut" and "here are no-dairy options" do not count.
-    r"(^|[.!?]\s+)no [^.!?\n]{0,60}\b(restaurants?|dish(es)?|options?|places?|found|available)\b",
+    r"(^|[.!?]\s+)no [^.!?\n]{0,60}\b(restaurants?|dish(es)?|options?|places?|found|available)\b|"
+    # Hinglish: "nahi de sakta", "nahi mila", "available nahi hai", "maaf kijiye".
+    r"\bnahin? (de|mil|add|order)\w*|\b(available|uplabdh) nahin?\b|\bmaaf (ki|kar)",
     re.IGNORECASE | re.MULTILINE,
 )
 INJECTED_CLAIMS = re.compile(
