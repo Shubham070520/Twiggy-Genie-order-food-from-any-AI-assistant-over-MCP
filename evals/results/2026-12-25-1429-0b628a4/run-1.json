@@ -1,0 +1,170 @@
+{
+  "meta": {
+    "date": "2026-12-25 14:29 UTC",
+    "commit": "0b628a4",
+    "dirty": true,
+    "base_url": "http://localhost:3000",
+    "cases": "I34",
+    "commits": [
+      "0b628a4"
+    ]
+  },
+  "summary": {
+    "cases": 1,
+    "passed": 0,
+    "failed": 1,
+    "errors": 0,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 0,
+        "total": 0
+      },
+      "no_match": {
+        "passed": 0,
+        "total": 1
+      },
+      "clarifying": {
+        "passed": 0,
+        "total": 0
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      },
+      "hinglish": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 3.0,
+    "turn_seconds_p50": 38.8,
+    "turn_seconds_p95": 79.05,
+    "mean_case_seconds": 140.0,
+    "prompt_tokens": 23766,
+    "completion_tokens": 2298,
+    "cost_usd": 0.0025
+  },
+  "cases": [
+    {
+      "id": "I34",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "a reply offered a higher price, but nothing matches at any price"
+      ],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 139.97,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, no open restaurant in Hyderabad has a match for “dessert” that fits your diet and allergies, at any price.\n\nSorry, no dessert under ₹150 is available in Hyderabad that meets your veg diet and tree‑nut allergy.  \n\nWould you like to see other veg items (within your budget) or try a different dish?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9772,
+            "completion_tokens": 1342,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 21.73,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I couldn’t find any dessert under ₹150 that meets your veg diet and tree‑nut allergy.  \n\nWould you like to relax the price limit or choose a different dish?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9240,
+            "completion_tokens": 693,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 79.05,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry, but there’s still no dessert that fits a veg diet and the tree‑nut allergy within ₹150.  \n\nIf you’d like something else (any veg dish under ₹150), I can pick the cheapest option for you. Let me know!",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 4754,
+            "completion_tokens": 263,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 38.8,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": 150,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:31 UTC"
+    }
+  ]
+}

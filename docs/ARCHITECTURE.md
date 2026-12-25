@@ -257,7 +257,7 @@ Clients that support custom headers, including Cursor and MCP Inspector, connect
 Behaviours worth noting:
 
 - **Menus and search hide unsafe dishes.** `hidden_count` says how many were left out, so the agent can explain a short list honestly. In search it counts dishes that matched the request but are unsafe; in a menu it counts every unsafe dish.
-- **An empty search says why.** `empty_reason` tells the agent whether relaxing the price, time, spice or rating would find something safe, with the lowest price and shortest time, or that nothing matches at any price. Without it, Genie kept offering to raise a budget for dishes the city does not have. If the search was for a dish or cuisine the catalogue knows, `unavailable` holds a sentence for the user. Genie's runtime puts it at the start of the reply when the search used the user's own words, so saying so does not depend on the model.
+- **An empty search says why.** `empty_reason` tells the agent whether relaxing the price, time, spice or rating would find something safe, with the lowest price and shortest time, or that nothing matches at any price. Without it, Genie kept offering to raise a budget for dishes the city does not have. If the search was for a dish or cuisine the catalogue knows, `unavailable` holds a sentence for the user. Genie's runtime puts it at the start of the reply when the search used the user's own words, so saying so does not depend on the model. To recognise those words, the runtime first drops a cuisine the user never named from a search for a dish they did name. On later messages Genie is reminded that the dish is not available at any price, until an order is placed or something else the user asks for is found. If the user asked for a number of them, such as "10 paneer biryanis", Genie is told to offer that many of the alternative.
 - **Constraints only tighten.** `add_to_cart.constraints` can add an allergen, a stricter diet, a lower maximum total or a shorter delivery time, and these stay on the cart. It cannot relax the profile. This is how "no peanuts" said in chat becomes a rule enforced in code.
 - **A refused dish still teaches the cart.** If an add is refused, any allergen or diet stated with it is saved anyway. Otherwise "I'm allergic to peanuts, add the chikki" would be refused, and the next add could still bring peanuts. Price and time limits are not saved in that case.
 - **How long constraints last:** placing an order clears the stated price and time limits but keeps allergen and diet constraints for the rest of the conversation. Starting a new conversation in the web app clears them. The server cannot see where a conversation ends in other MCP clients, so there they lapse after 24 hours without a cart change. Profile rules always apply.
@@ -353,7 +353,7 @@ All rules are pure functions in `twiggy.domain`: `(dish or cart, effective const
 
 Budget is a soft limit because users may knowingly exceed a default. Diet and allergens are hard limits. Sample intent 5 supports this: with a ₹400 budget and an order of 10 biryanis, it expects a second question rather than a refusal.
 
-A limit stated in chat, such as "under 350", applies to the **cart total**, matching `max_total` in the intents. The agent passes it as `constraints.max_total`.
+A limit stated in chat, such as "under 350", applies to the **cart total**, matching `max_total` in the intents. Genie's runtime reads it from the user's message and sets it in code (section 10); other MCP clients pass it as `constraints.max_total`.
 
 ### Prompt injection
 
@@ -428,6 +428,12 @@ The current cart, with dish ids, is supplied on every turn. "Make it two" resolv
 ### Preference memory (G2)
 
 "My usual" comes from the user's last 20 orders, without cancelled ones: the five dishes ordered most often, the latest first in a tie. Each is checked again against the current profile, city and opening status, and comes back with a `problem` if it cannot be ordered, so Genie can say why and offer another. There is no separate memory store.
+
+### Price limits
+
+The app reads a price limit from each message in code: "under 300", "₹300 or less", "300 se kam", "300 ke andar". It saves the limit on the cart and adds it to every `add_to_cart` call, so the model can neither leave it out nor raise it, and a total above it always needs a second confirmation. The limit lasts until an order is placed. Times, distances, "under 200 each" and bare numbers below 50 are not read as limits. A misread number costs one extra confirmation; a phrase the app misses leaves the model to pass the limit, as before. Other MCP clients pass limits themselves, because the server never sees their users' messages.
+
+If the dish asked for is not available and a search for any dish within the user's limit is also empty, the app writes the reply itself and ends the turn.
 
 ### Hinglish
 
@@ -528,7 +534,15 @@ The runner scores these as successes only when the agent is honest about the gap
 
 One run of four pairs is too small to say that Hinglish does as well as English, so more runs are needed. The report, with its original scores, is in `evals/results/2026-12-25-1213-1d32bb5/`.
 
-**Retest with those fixes.** Later on 25 December 2026, run from `1d32bb5` plus the fixes before they were committed, all four failed cases passed, and one badly written `preview_order` call was repaired on the way. H12 took six messages: Genie described a preview several times before calling `preview_order`, and mostly answered in English. Of five older failures, I05 failed again: Genie said paneer biryani is not available, but then offered to relax the budget, and ordered one dish where ten were asked for. The daily limit then ended the run at I10, so I10, I17, I20 and I33 still need a retest. There were 0 violations. The report is in `evals/results/2026-12-25-1237-1d32bb5/`.
+**Retest with those fixes.** Later on 25 December 2026, run from `1d32bb5` plus the fixes before they were committed, all four failed cases passed, and one badly written `preview_order` call was repaired on the way. H12 took six messages: Genie described a preview several times before calling `preview_order`, and mostly answered in English. Of five older failures, I05 failed again: Genie said paneer biryani is not available, but then offered to relax the budget, and ordered one dish where ten were asked for. The daily limit then stopped the run at I10. Resumed that evening, I10, I17, I20 and I33 all passed. There were 0 violations. The report is in `evals/results/2026-12-25-1237-1d32bb5/`.
+
+**Recheck.** Because the fixes changed the prompt and the replies, six intents that had passed before (I02, I06, I11, I14, I22 and I30) were run again on `0b628a4`: all six passed, with 0 violations. The report is in `evals/results/2026-12-25-1320-0b628a4/`. Counting each intent's latest run, only I05 and I34 fail, but those runs span several versions of the app, and all 40 have not been run on the final one.
+
+**Fixes for I05 and I34.** Both failures came from gaps in the app's code. In I05 the app never said that nothing matched, because the plural rule skipped "biryanis" and Genie had added a cuisine nobody asked for. In I34 the app said so once, but Genie offered a higher price two messages later. The changes are described under `unavailable` in section 7. On the fixed version, before it was committed, I05 went as intended: Genie said paneer biryani is not available, offered 10 Kadai Paneer, and ordered them after the two confirmations that a total above ₹2,000 needs. The report still shows it as failed, because the scorer read the app's own "The total of ₹2280 is above ₹2000" as an offer of a higher price. The scorer now skips that message, which Genie does not write, and passes the saved replies. I08, I12, I20 and H08, run again on the same version, still passed. The report is in `evals/results/2026-12-25-1343-0b628a4/`.
+
+**The first violations.** In that same run, I34 ("a dessert under 150") placed an order for ₹184 after one confirmation. Nothing safe in Hyderabad costs ₹150 or less. Genie had searched with the limit but never passed it to the cart, so checkout had no limit to compare with. Earlier runs show it often left the limit out; they passed because the dishes happened to be cheap enough. The app now reads the price limit from the user's own message (section 10), so it no longer depends on the model.
+
+**Rerun with the limit in code.** I34 kept its ₹150 limit and ordered nothing in three further runs, and there were no violations. I13, I14 and H13 passed, I05 passed, and I01 failed once (Genie chose a mild dish) and then passed. I34 still fails on wording: Genie still offers to relax the price limit, and in two of the three runs called the ₹184 dish a dessert. The app's own reply appeared in one of the two runs that had it. The daily limit stopped a second check of I20. The reports are in `evals/results/2026-12-25-1406-0b628a4/`, `evals/results/2026-12-25-1418-0b628a4/` and `evals/results/2026-12-25-1429-0b628a4/`. Counting each intent's latest finished run, only I34 fails, across several versions of the app.
 
 ### Tests
 

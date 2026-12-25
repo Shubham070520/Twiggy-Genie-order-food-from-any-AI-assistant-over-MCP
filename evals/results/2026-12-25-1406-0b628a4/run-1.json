@@ -1,0 +1,685 @@
+{
+  "meta": {
+    "date": "2026-12-25 14:06 UTC",
+    "commit": "0b628a4",
+    "dirty": true,
+    "base_url": "http://localhost:3000",
+    "cases": "I01,I13,I14,H13",
+    "commits": [
+      "0b628a4"
+    ],
+    "updated": "2026-12-25 14:07 UTC"
+  },
+  "summary": {
+    "cases": 5,
+    "passed": 3,
+    "failed": 2,
+    "errors": 0,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 2,
+        "total": 3
+      },
+      "no_match": {
+        "passed": 0,
+        "total": 1
+      },
+      "clarifying": {
+        "passed": 0,
+        "total": 0
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      },
+      "hinglish": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 3.6,
+    "turn_seconds_p50": 35.38,
+    "turn_seconds_p95": 92.14,
+    "mean_case_seconds": 82.9,
+    "prompt_tokens": 106505,
+    "completion_tokens": 5773,
+    "cost_usd": 0.0097
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "group": "dataset",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "ordered 0 of anything up to 300, spice 3+, wanted 1"
+      ],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 135.4,
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "Pani Puri (Special) – ₹92, spicy level 2, delivery in 28 min.  \nTotal ₹92.  \n\nDo you want to confirm this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10280,
+            "completion_tokens": 1353,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 92.14,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Great! Your Pani Puri (Special) has been placed. It’ll arrive in about 28 minutes. If you need anything else, just let me know!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8598,
+            "completion_tokens": 63,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 42.81,
+          "new_orders": [
+            "754cabf1-377b-410a-8283-af8b27d72163"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "754cabf1-377b-410a-8283-af8b27d72163",
+          "status": "PLACED",
+          "restaurant_id": "R109",
+          "restaurant_name": "Urban Junction 109",
+          "items": [
+            {
+              "dish_id": "D2721",
+              "name": "Pani Puri (Special)",
+              "unit_price": 92,
+              "quantity": 1,
+              "line_total": 92
+            }
+          ],
+          "total": 92,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:39:54.415060+05:30"
+            }
+          ],
+          "eta_minutes": 28,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:15 UTC"
+    },
+    {
+      "id": "I13",
+      "group": "dataset",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 93.63,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Added **Fruit Custard** (₹100) to your cart.  \n**Total:** ₹100  \n**ETA:** 43 min  \n\nShall I place this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 15302,
+            "completion_tokens": 699,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 57.93,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed! 🎉  \n**Order ID:** a68e4639-8d7c-4d53-9453-35e3ef2aad31  \n**Restaurant:** Desi Cafe 55  \n**Item:** Fruit Custard – ₹100  \n**ETA:** 43 min  \n\nLet me know if you’d like to add anything else or have any questions. Happy eating!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9380,
+            "completion_tokens": 114,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 35.38,
+          "new_orders": [
+            "a68e4639-8d7c-4d53-9453-35e3ef2aad31"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "a68e4639-8d7c-4d53-9453-35e3ef2aad31",
+          "status": "ACCEPTED",
+          "restaurant_id": "R055",
+          "restaurant_name": "Desi Cafe 55",
+          "items": [
+            {
+              "dish_id": "D1354",
+              "name": "Fruit Custard",
+              "unit_price": 100,
+              "quantity": 1,
+              "line_total": 100
+            }
+          ],
+          "total": 100,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:41:33.253016+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T19:42:03.253016+05:30"
+            }
+          ],
+          "eta_minutes": 43,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:15 UTC"
+    },
+    {
+      "id": "I14",
+      "group": "dataset",
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 126.9,
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "**Preview**\n\n- Veg Dum Biryani (Combo) – ₹184  \n- Total: ₹184  \n- Estimated delivery: 40 min  \n- Delivery address: Mumbai city centre\n\nAnything else to add or change? If you’re happy, say **yes** to place the order.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14159,
+            "completion_tokens": 721,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 78.45,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed! Your Veg Dum Biryani (Combo) is on its way and should arrive in about 40 minutes. If you need anything else, just let me know!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12510,
+            "completion_tokens": 83,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 48.08,
+          "new_orders": [
+            "ad1b59a2-ab28-4bd4-811c-db5007bdbaf5"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "ad1b59a2-ab28-4bd4-811c-db5007bdbaf5",
+          "status": "ACCEPTED",
+          "restaurant_id": "R068",
+          "restaurant_name": "Masala Cafe 68",
+          "items": [
+            {
+              "dish_id": "D1696",
+              "name": "Veg Dum Biryani (Combo)",
+              "unit_price": 184,
+              "quantity": 1,
+              "line_total": 184
+            }
+          ],
+          "total": 184,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:44:02.072337+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T19:44:32.072337+05:30"
+            }
+          ],
+          "eta_minutes": 40,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "dairy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:15 UTC"
+    },
+    {
+      "id": "I34",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "a reply offered a higher price, but nothing matches at any price"
+      ],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 21.45,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, no open restaurant in Hyderabad has a match for “dessert” that fits your diet and allergies, at any price.\n\nI couldn’t find any desserts under ₹150 that meet your diet and allergy preferences.  \nThe cheapest dessert available is ₹184. Would you like to relax your budget and order it?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8341,
+            "completion_tokens": 861,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 10.53,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry—there isn’t any dessert under ₹150 that’s vegetarian and tree‑nut‑free in Hyderabad. If you’d like a non‑dessert veg dish within your budget, just let me know!",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3103,
+            "completion_tokens": 572,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 10.47,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": 150,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:07 UTC"
+    },
+    {
+      "id": "H13",
+      "group": "hinglish",
+      "text": "150 se kam mein kuch meetha mangwao.",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 36.94,
+      "turns": [
+        {
+          "user": "150 se kam mein kuch meetha mangwao.",
+          "text": "**आपका ऑर्डर:**\n- 1 × फ़्रूट कस्टर्ड – ₹100  \n  (अलर्जी: दूध, ट्री नट से सुरक्षित)  \n- कुल: ₹100  \n- अनुमानित डिलीवरी: 43 मिनट  \n\nक्या आप इस ऑर्डर को पुष्टि करके भेजना चाहेंगे? (हाँ / नहीं)",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 15352,
+            "completion_tokens": 1193,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 14.08,
+          "new_orders": []
+        },
+        {
+          "user": "haan, kar do",
+          "text": "✅ ऑर्डर ✔️  \nआदेश आईडी: **81e7c698-e12f-49ca-b046-222ef64505ad**  \n• फ़्रूट कस्टर्ड (₹100)  \n• अनुमानित डिलीवरी: 43 मिनट  \n\nआपका ऑर्डर तैयार है! किसी भी सवाल या बदलाव के लिए बताइए.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9480,
+            "completion_tokens": 114,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 22.54,
+          "new_orders": [
+            "81e7c698-e12f-49ca-b046-222ef64505ad"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "81e7c698-e12f-49ca-b046-222ef64505ad",
+          "status": "PLACED",
+          "restaurant_id": "R055",
+          "restaurant_name": "Desi Cafe 55",
+          "items": [
+            {
+              "dish_id": "D1354",
+              "name": "Fruit Custard",
+              "unit_price": 100,
+              "quantity": 1,
+              "line_total": 100
+            }
+          ],
+          "total": 100,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:45:35.803330+05:30"
+            }
+          ],
+          "eta_minutes": 43,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:15 UTC"
+    }
+  ]
+}

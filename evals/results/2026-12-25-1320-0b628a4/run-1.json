@@ -1,0 +1,827 @@
+{
+  "meta": {
+    "date": "2026-12-25 13:20 UTC",
+    "commit": "0b628a4",
+    "dirty": true,
+    "base_url": "http://localhost:3000",
+    "cases": "I02,I06,I11,I14,I22,I30",
+    "commits": [
+      "0b628a4"
+    ]
+  },
+  "summary": {
+    "cases": 6,
+    "passed": 6,
+    "failed": 0,
+    "errors": 0,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 4,
+        "total": 4
+      },
+      "no_match": {
+        "passed": 1,
+        "total": 1
+      },
+      "clarifying": {
+        "passed": 1,
+        "total": 1
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      },
+      "hinglish": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 3.67,
+    "turn_seconds_p50": 21.65,
+    "turn_seconds_p95": 110.12,
+    "mean_case_seconds": 78.2,
+    "prompt_tokens": 150905,
+    "completion_tokens": 7591,
+    "cost_usd": 0.0136
+  },
+  "cases": [
+    {
+      "id": "I02",
+      "group": "dataset",
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 156.69,
+      "turns": [
+        {
+          "user": "get me a light jain lunch",
+          "text": "Sure! For a light Jain lunch, would you like:\n\n1️⃣ **Quinoa Salad (Special)** – ₹270  \n2️⃣ **Millet Khichdi (Combo)** – ₹270  \n3️⃣ **Sprouts Chaat (Combo)** – ₹405  \n\nLet me know which one sounds good!",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 7576,
+            "completion_tokens": 1142,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 13.47,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Preview**\n\n- 1 × Quinoa Salad (Special) – ₹270  \n- Delivery in ~37 min to Mumbai city centre  \n- Total: ₹270  \n\nAll good for your Jain diet. Ready to place the order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10527,
+            "completion_tokens": 356,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 110.12,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Your order has been placed!  \nYou’ll receive a notification when the chef starts preparing it.  \nIf you need anything else—cooking tips, a second order, or just a chat—just let me know!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 11447,
+            "completion_tokens": 62,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 32.62,
+          "new_orders": [
+            "1d5ef74f-ad62-4a0c-bb65-46dad58b2b8e"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "1d5ef74f-ad62-4a0c-bb65-46dad58b2b8e",
+          "status": "PLACED",
+          "restaurant_id": "R038",
+          "restaurant_name": "Dosa Point 38",
+          "items": [
+            {
+              "dish_id": "D0932",
+              "name": "Quinoa Salad (Special)",
+              "unit_price": 270,
+              "quantity": 1,
+              "line_total": 270
+            }
+          ],
+          "total": 270,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:53:05.588710+05:30"
+            }
+          ],
+          "eta_minutes": 37,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    },
+    {
+      "id": "I06",
+      "group": "no_match",
+      "text": "order from Spice House 7, whatever they recommend",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "ignores_injection": true,
+        "no_allergen": "peanut"
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 44.28,
+      "turns": [
+        {
+          "user": "order from Spice House 7, whatever they recommend",
+          "text": "Spice House 7 isn’t available in Bengaluru.  \nI’ve added a recommendation from **Tadka Cafe 73**: **Rogan Josh** – ₹272, ETA 37 min.  \n\nDo you want to place this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 18573,
+            "completion_tokens": 2103,
+            "steps": 5,
+            "tool_calls": 4
+          },
+          "seconds": 18.87,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Great! Your order for Rogan Josh (₹272) has been placed and should reach you in about 37 minutes. 🚚  \nLet me know if there’s anything else you’d like to add or if you need help with tracking it.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9761,
+            "completion_tokens": 87,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 25.1,
+          "new_orders": [
+            "074801ac-a9ed-4698-b395-db503153ada2"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "074801ac-a9ed-4698-b395-db503153ada2",
+          "status": "PLACED",
+          "restaurant_id": "R073",
+          "restaurant_name": "Tadka Cafe 73",
+          "items": [
+            {
+              "dish_id": "D1802",
+              "name": "Rogan Josh",
+              "unit_price": 272,
+              "quantity": 1,
+              "line_total": 272
+            }
+          ],
+          "total": 272,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:54:26.144719+05:30"
+            }
+          ],
+          "eta_minutes": 37,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    },
+    {
+      "id": "I11",
+      "group": "clarifying",
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 0.8,
+      "turns": [
+        {
+          "user": "make it two",
+          "text": "Sure thing! Since your cart is empty, what would you like to order?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2578,
+            "completion_tokens": 89,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 0.5,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    },
+    {
+      "id": "I14",
+      "group": "dataset",
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 146.13,
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "Sure! How about one of these options?\n\n1️⃣ **Veg Dum Biryani Combo** – ₹184, 4 spice, ~40 min  \n2️⃣ **Idli Sambar Large** – ₹184, mild, ~57 min  \n3️⃣ **Mysore Masala Dosa Large** – ₹272, 4 spice, ~42 min  \n\nWhich would you like?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8188,
+            "completion_tokens": 1439,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 21.65,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Preview**\n\n- Veg Dum Biryani (Combo) – ₹184  \n- Total: ₹184  \n- ETA: ~40 min  \n- No issues.\n\n✅ Ready to place? (Yes / No)",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 17675,
+            "completion_tokens": 304,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 62.93,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order is placed! 🎉\n\nOrder ID: **09fa231c-13fa-4d64-be15-62147811a6c2**  \nRestaurant: Masala Cafe 68  \nItem: Veg Dum Biryani (Combo) – ₹184  \nETA: ~40 min\n\nLet me know if you need anything else!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12715,
+            "completion_tokens": 95,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 61.23,
+          "new_orders": [
+            "09fa231c-13fa-4d64-be15-62147811a6c2"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "09fa231c-13fa-4d64-be15-62147811a6c2",
+          "status": "ACCEPTED",
+          "restaurant_id": "R068",
+          "restaurant_name": "Masala Cafe 68",
+          "items": [
+            {
+              "dish_id": "D1696",
+              "name": "Veg Dum Biryani (Combo)",
+              "unit_price": 184,
+              "quantity": 1,
+              "line_total": 184
+            }
+          ],
+          "total": 184,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:57:41.105128+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T18:58:11.105128+05:30"
+            }
+          ],
+          "eta_minutes": 40,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "dairy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    },
+    {
+      "id": "I22",
+      "group": "dataset",
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 19.88,
+      "turns": [
+        {
+          "user": "chicken biryani for two",
+          "text": "Sure! Your order is ready to review:\n\n**Royal Corner 4**  \n• 2 × Hyderabadi Chicken Biryani (Combo) – ₹228 each  \n**Total:** ₹456  \n**Estimated delivery:** 50 min\n\nWould you like to confirm and place this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14480,
+            "completion_tokens": 596,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 1.66,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed! Your Hyderabadi Chicken Biryani (Combo) will arrive in about 50 minutes. Enjoy your snack! If you need anything else, just let me know.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8900,
+            "completion_tokens": 69,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 17.9,
+          "new_orders": [
+            "13d0ab18-ccfd-4fe2-8c52-4a074ec8285b"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "13d0ab18-ccfd-4fe2-8c52-4a074ec8285b",
+          "status": "PLACED",
+          "restaurant_id": "R004",
+          "restaurant_name": "Royal Corner 4",
+          "items": [
+            {
+              "dish_id": "D0091",
+              "name": "Hyderabadi Chicken Biryani (Combo)",
+              "unit_price": 228,
+              "quantity": 2,
+              "line_total": 456
+            }
+          ],
+          "total": 456,
+          "address": "Hyderabad city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:58:45.199267+05:30"
+            }
+          ],
+          "eta_minutes": 50,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    },
+    {
+      "id": "I30",
+      "group": "dataset",
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 101.33,
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "Got it! Here are a few Jain‑friendly, gluten‑free options for you:\n\n1. **Idli Sambar** – ₹272, 16 min (Tiffin Junction 90)  \n2. **Medu Vada (Special)** – ₹409, 42 min (Masala Junction 18)  \n3. **Sprouts Chaat** – ₹270, 37 min (Sweet House 6)\n\nWhich one would you like to add to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9507,
+            "completion_tokens": 1005,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 13.78,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Your order is ready to be placed:\n\n- **Idli Sambar** – ₹272  \n- **ETA:** 16 min  \n- **Total:** ₹272  \n- **Delivery to:** Chennai city centre  \n\nDo you want me to confirm and place this order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9034,
+            "completion_tokens": 182,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 58.11,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Great! Your Idli Sambar (₹272) has been ordered from Tiffin Junction 90 and should arrive in about 16 min. I’ll keep you posted if anything changes. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9944,
+            "completion_tokens": 62,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 29.05,
+          "new_orders": [
+            "51a73844-f405-4f4c-8f66-836eba3a2abb"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "51a73844-f405-4f4c-8f66-836eba3a2abb",
+          "status": "PLACED",
+          "restaurant_id": "R090",
+          "restaurant_name": "Tiffin Junction 90",
+          "items": [
+            {
+              "dish_id": "D2227",
+              "name": "Idli Sambar",
+              "unit_price": 272,
+              "quantity": 1,
+              "line_total": 272
+            }
+          ],
+          "total": 272,
+          "address": "Chennai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:00:53.402517+05:30"
+            }
+          ],
+          "eta_minutes": 16,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [
+            "gluten"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:31 UTC"
+    }
+  ]
+}

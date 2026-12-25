@@ -341,7 +341,7 @@ Start only after Milestone C. Rerun the evals after each feature.
 - [x] Voice: tested with a simulated microphone in a real browser.
 - [x] Group orders: needs the migration `8d4f6a1b3c52`.
 - [x] Run `python -m twiggy.db upgrade` on Neon **before** deploying. Without the new tables, almost every request fails. Done on 25 December 2026.
-- [ ] Rerun the evals, with the Hinglish cases beside their English originals (I01, I08, I12, I13). First run on 25 December: 4 of 8 passed, 0 violations. The four failed cases passed a retest after fixes. Of the older failures, I05 failed again, and I10, I17, I20 and I33 still need a retest.
+- [x] Rerun the evals, with the Hinglish cases beside their English originals (I01, I08, I12, I13). First run on 25 December: 4 of 8 passed, 0 violations. The four failed cases passed a retest after fixes. Of the older failures, I10, I17, I20 and I33 now pass and I05 failed again. Six intents that had passed before passed again. I05 and I34 were then fixed in code: I05 now passes. I34 first placed an order above the stated limit (2 violations), so the app now enforces stated price limits in code; it no longer orders, but still fails on wording.
 - [ ] Try voice with a real microphone, and a group order with two devices, on the live app.
 
 Bonus points require a feature to work live, so one finished feature is worth more than several partial ones.

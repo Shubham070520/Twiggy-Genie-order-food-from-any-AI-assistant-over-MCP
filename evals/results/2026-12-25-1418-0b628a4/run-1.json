@@ -1,0 +1,581 @@
+{
+  "meta": {
+    "date": "2026-12-25 14:18 UTC",
+    "commit": "0b628a4",
+    "dirty": true,
+    "base_url": "http://localhost:3000",
+    "cases": "I01,I05,I20",
+    "commits": [
+      "0b628a4"
+    ],
+    "updated": "2026-12-25 14:19 UTC"
+  },
+  "summary": {
+    "cases": 4,
+    "passed": 2,
+    "failed": 1,
+    "errors": 1,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 1,
+        "total": 1
+      },
+      "no_match": {
+        "passed": 1,
+        "total": 3
+      },
+      "clarifying": {
+        "passed": 0,
+        "total": 0
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      },
+      "hinglish": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 3.5,
+    "turn_seconds_p50": 12.46,
+    "turn_seconds_p95": 71.55,
+    "mean_case_seconds": 64.4,
+    "prompt_tokens": 84499,
+    "completion_tokens": 7804,
+    "cost_usd": 0.0087
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "group": "dataset",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 46.3,
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "✅ **Preview**\n\n- **Urban Junction 109**  \n  • Pani Puri (Regular) – ₹92  \n- **Total**: ₹92  \n- **Estimated delivery**: 25 min  \n- **Spice level**: 3 (spicy)  \n- **Dietary**: Vegetarian, no peanuts\n\nWould you like to place this order? (yes / no)",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12155,
+            "completion_tokens": 1309,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 12.46,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "🎉 Your order has been placed!  \n**Order ID:** d80ccb27-2004-49b8-a1e4-bfb33527c415  \n**Restaurant:** Urban Junction 109  \n**Items:** 1 × Pani Puri (Regular) – ₹92  \n**Estimated delivery:** 25 min at Bengaluru city centre.  \n\nEnjoy your spicy vegetarian snack! Let me know if you need anything else.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 7376,
+            "completion_tokens": 109,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 33.44,
+          "new_orders": [
+            "d80ccb27-2004-49b8-a1e4-bfb33527c415"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "d80ccb27-2004-49b8-a1e4-bfb33527c415",
+          "status": "PLACED",
+          "restaurant_id": "R109",
+          "restaurant_name": "Urban Junction 109",
+          "items": [
+            {
+              "dish_id": "D2707",
+              "name": "Pani Puri (Regular)",
+              "unit_price": 92,
+              "quantity": 1,
+              "line_total": 92
+            }
+          ],
+          "total": 92,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:50:08.860236+05:30"
+            }
+          ],
+          "eta_minutes": 25,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:26 UTC"
+    },
+    {
+      "id": "I05",
+      "group": "no_match",
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 162.13,
+      "turns": [
+        {
+          "user": "order 10 paneer biryanis for the office",
+          "text": "Sorry, no open restaurant in Pune has a match for “paneer biryani” that fits your diet and allergies, at any price.\n\nSorry, paneer biryani isn’t available right now.  \nHere are a few veg options that you could order 10 pcs of:\n\n1️⃣ **Kadai Paneer (Special)** – ₹228 each (₹2,280 total)  \n2️⃣ **Chole Bhature (Special)** – ₹286 each (₹2,860 total)  \n3️⃣ **Jeera Rice** – ₹286 each (₹2,860 total)\n\nAll are from open restaurants in Pune and fit your diet. Which one would you like to add 10 pcs of to the cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9810,
+            "completion_tokens": 2162,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 35.13,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’ve added 10 Kadai Paneer (Special) from **Masala Kitchen 17** (₹228 each, ETA 18 min).  \n**Total ₹2,280** – that’s above your usual budget of ₹400.  \n\nShould I place the order as‑is, or would you like a cheaper option?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14632,
+            "completion_tokens": 727,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 71.55,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Before I place it, please confirm once more. The total of ₹2280 is above ₹2000. The total of ₹2280 is over the usual budget of ₹400. Reply yes to place it, or tell me what to change.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 2,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 5250,
+            "completion_tokens": 38,
+            "steps": 1,
+            "tool_calls": 1
+          },
+          "seconds": 4.76,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Great! Your order is placed with **Masala Kitchen 17**.  \n📦 10 Kadai Paneer (Special) – ₹228 each  \nTotal: ₹2,280  \nETA: 18 min\n\nI’ll keep you posted on the status. Enjoy the biryanis!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 11114,
+            "completion_tokens": 97,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 50.35,
+          "new_orders": [
+            "1cac7103-d2d7-4195-9c8c-fed64d4a9251"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "1cac7103-d2d7-4195-9c8c-fed64d4a9251",
+          "status": "PLACED",
+          "restaurant_id": "R017",
+          "restaurant_name": "Masala Kitchen 17",
+          "items": [
+            {
+              "dish_id": "D0412",
+              "name": "Kadai Paneer (Special)",
+              "unit_price": 228,
+              "quantity": 10,
+              "line_total": 2280
+            }
+          ],
+          "total": 2280,
+          "address": "Pune city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T19:53:22.896463+05:30"
+            }
+          ],
+          "eta_minutes": 18,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": 400
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:26 UTC"
+    },
+    {
+      "id": "I20",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 3 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 3,
+      "seconds": 1.2,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 2587,
+            "completion_tokens": 322,
+            "steps": 1,
+            "tool_calls": 1
+          },
+          "seconds": 0.82,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": 150,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:26 UTC"
+    },
+    {
+      "id": "I34",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "a reply offered a higher price, but nothing matches at any price"
+      ],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 48.13,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, no open restaurant in Hyderabad has a match for “dessert” that fits your diet and allergies, at any price.\n\nNothing else that is safe for you fits the limits you gave either. Would you like to change one of them, or shall I show you the closest dishes?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 5385,
+            "completion_tokens": 372,
+            "steps": 2,
+            "tool_calls": 2
+          },
+          "seconds": 3.63,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "No dessert under ₹150 fits your veg diet and tree‑nut allergy.  \nThe cheapest safe dessert we can offer is ₹184.  \nDo you want to relax the budget to ₹200, or would you like me to pick a different dish?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6354,
+            "completion_tokens": 1266,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 2.06,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry, but there’s no dessert that meets all of your limits (veg, no tree‑nut, under ₹150).  \n\nWould you like to relax the budget, or would you prefer a different type of dish?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3328,
+            "completion_tokens": 483,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 11.06,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m afraid there isn’t any dessert that meets all of your limits (veg, no tree‑nut, under ₹150). I can’t pick an item that breaks any of those rules.  \n\nWould you like to relax the budget a bit, or would you prefer something else that fits everything you asked for?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3396,
+            "completion_tokens": 611,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 6.29,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry, but there’s no dessert that fits all the limits you set (veg, no tree‑nut, under ₹150). I can’t pick anything that breaks those rules. If you’d like, I can suggest a dish that meets the budget and diet but may have a different allergen, or we can relax one of the limits.",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3112,
+            "completion_tokens": 308,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 24.69,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": 150,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 14:19 UTC"
+    }
+  ]
+}

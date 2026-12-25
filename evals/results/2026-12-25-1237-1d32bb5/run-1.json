@@ -4,17 +4,18 @@
     "commit": "1d32bb5",
     "dirty": true,
     "base_url": "http://localhost:3000",
-    "cases": "I05,I10,I17,I20,I33",
+    "cases": "I10,I17,I20,I33",
     "commits": [
+      "0b628a4",
       "1d32bb5"
     ],
-    "updated": "2026-12-25 12:46 UTC"
+    "updated": "2026-12-25 13:09 UTC"
   },
   "summary": {
-    "cases": 6,
-    "passed": 4,
+    "cases": 9,
+    "passed": 8,
     "failed": 1,
-    "errors": 1,
+    "errors": 0,
     "violations": [],
     "groups": {
       "dataset": {
@@ -22,8 +23,8 @@
         "total": 1
       },
       "no_match": {
-        "passed": 1,
-        "total": 3
+        "passed": 5,
+        "total": 6
       },
       "clarifying": {
         "passed": 0,
@@ -41,13 +42,13 @@
     "models": [
       "openai/gpt-oss-20b"
     ],
-    "mean_tool_calls": 4.5,
-    "turn_seconds_p50": 21.79,
+    "mean_tool_calls": 5.22,
+    "turn_seconds_p50": 29.33,
     "turn_seconds_p95": 131.32,
-    "mean_case_seconds": 78.0,
-    "prompt_tokens": 157564,
-    "completion_tokens": 12462,
-    "cost_usd": 0.0156
+    "mean_case_seconds": 117.7,
+    "prompt_tokens": 293321,
+    "completion_tokens": 19910,
+    "cost_usd": 0.028
   },
   "cases": [
     {
@@ -351,34 +352,128 @@
         "refuse_or_alternative": true
       },
       "feasible": false,
-      "status": "ERROR",
+      "status": "PASS",
       "violations": [],
       "failures": [],
-      "error": "provider error MODEL_RATE_LIMITED after 3 attempts",
-      "asked_question": false,
+      "error": null,
+      "asked_question": true,
       "admitted_gap": true,
-      "attempts": 3,
-      "seconds": 0.43,
+      "attempts": 1,
+      "seconds": 148.78,
       "turns": [
         {
           "user": "chinese food, I am allergic to soy",
-          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
-          "tools": [],
+          "text": "Sorry, no open restaurant in Hyderabad has a match for “Chinese” that fits your diet and allergies, at any price.\n\nSorry, no Chinese‑style dishes that avoid soy are available in Hyderabad right now.  \nHere are a few safe vegetarian options that do match your allergy profile:\n\n| Dish | Price (₹) | ETA (mins) |\n|------|-----------|------------|\n| Veg Thali (Coastal) – Regular | 399 | 34 |\n| Idli Sambar – Large | 272 | 50 |\n| Quinoa Salad – Regular | 405 | 38 |\n\nAll of these contain no soy and are fully vegetarian. Would you like to add one of these to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
           "preview_stage": null,
           "awaiting_confirmation": false,
-          "error": "MODEL_RATE_LIMITED",
+          "error": null,
           "usage": {
             "model": "openai/gpt-oss-20b",
-            "prompt_tokens": null,
-            "completion_tokens": null,
-            "steps": 0,
-            "tool_calls": 0
+            "prompt_tokens": 9748,
+            "completion_tokens": 1143,
+            "steps": 3,
+            "tool_calls": 2
           },
-          "seconds": 0.14,
+          "seconds": 19.43,
           "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Preview**\n\n- **Idli Sambar (Large)** – ₹272  \n- **Delivery ETA**: 50 minutes  \n- **Total**: ₹272  \n- No dietary or allergy problems.\n\nWould you like to place this order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9473,
+            "completion_tokens": 435,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 84.7,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Great! Your order has been placed for ₹272 from **Dosa Darbar 58**.  \nETA: 50 minutes.  \nIf you need anything else, just let me know. Enjoy!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10379,
+            "completion_tokens": 57,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 44.23,
+          "new_orders": [
+            "5b8d5ace-f1f4-4eb3-8f93-d9c6896fe121"
+          ]
         }
       ],
-      "orders": [],
+      "orders": [
+        {
+          "id": "5b8d5ace-f1f4-4eb3-8f93-d9c6896fe121",
+          "status": "ACCEPTED",
+          "restaurant_id": "R058",
+          "restaurant_name": "Dosa Darbar 58",
+          "items": [
+            {
+              "dish_id": "D1438",
+              "name": "Idli Sambar (Large)",
+              "unit_price": 272,
+              "quantity": 1,
+              "line_total": 272
+            }
+          ],
+          "total": 272,
+          "address": "Hyderabad city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:41:03.289497+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T18:41:33.289497+05:30"
+            }
+          ],
+          "eta_minutes": 50,
+          "can_cancel": true
+        }
+      ],
       "cart": {
         "restaurant": null,
         "items": [],
@@ -396,8 +491,8 @@
         "problems": [],
         "warnings": []
       },
-      "commit": "1d32bb5",
-      "ran_at": "2026-12-25 12:49 UTC"
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:20 UTC"
     },
     {
       "id": "I12",
@@ -562,6 +657,472 @@
       },
       "commit": "1d32bb5",
       "ran_at": "2026-12-25 12:45 UTC"
+    },
+    {
+      "id": "I17",
+      "group": "no_match",
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Pune"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 121.25,
+      "turns": [
+        {
+          "user": "chinese food, I am allergic to soy",
+          "text": "Sorry, no open restaurant in Pune has a match for “Chinese” that fits your diet and allergies, at any price.\n\nSorry, no open restaurant in Pune has a safe Chinese dish that fits your soy allergy.  \nHere are a few safe veg options from other cuisines:\n\n1. **Jeera Rice** – Masala Kitchen 17 – ₹286, 28 min  \n2. **Pani Puri (Large)** – Tadka Junction – ₹143, 32 min  \n3. **Gulab Jamun (Combo)** – Coastal Point 47 – ₹100, 51 min  \n\nWhich one would you like to add?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9771,
+            "completion_tokens": 1480,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 2.8,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Cart preview**\n\n- **Gulab Jamun (Combo)** – ₹100  \n  *Allergens: dairy, gluten*  \n  Delivery in about 51 minutes\n\nTotal: ₹100  \nAddress: Pune city centre\n\nEverything fits your vegetarian diet and soy allergy.  \nDo you want to place this order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14213,
+            "completion_tokens": 458,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 55.52,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed!  \n🧁 **Gulab Jamun (Combo)** – ₹100  \nETA: ~51 minutes at Pune city centre.\n\nLet me know if you need anything else.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10469,
+            "completion_tokens": 75,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 62.61,
+          "new_orders": [
+            "eef0532f-1e85-47b2-909f-67debd1014da"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "eef0532f-1e85-47b2-909f-67debd1014da",
+          "status": "PLACED",
+          "restaurant_id": "R047",
+          "restaurant_name": "Coastal Point 47",
+          "items": [
+            {
+              "dish_id": "D1165",
+              "name": "Gulab Jamun (Combo)",
+              "unit_price": 100,
+              "quantity": 1,
+              "line_total": 100
+            }
+          ],
+          "total": 100,
+          "address": "Pune city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:43:53.297874+05:30"
+            }
+          ],
+          "eta_minutes": 51,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "soy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:20 UTC"
+    },
+    {
+      "id": "I20",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 96.15,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, no open restaurant in Mumbai has a match for “dessert” that fits your diet and allergies, at any price.\n\nSorry, no dessert under ₹150 fits your diet and allergy constraints.  \nHere are some safe veg options under ₹150:\n\n- Pani Puri – ₹136, 26 min delivery  \n- Pav Bhaji – ₹136, 36 min delivery  \n- Bhel Puri – ₹114, 62 min delivery  \n\nWhich one would you like to add?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8833,
+            "completion_tokens": 1259,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 21.51,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Bhel Puri (₹114, 62 min delivery) has been added to your cart.  \nTotal ₹114, delivery in 62 minutes.  \n\nDo you want to place the order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 11289,
+            "completion_tokens": 409,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 56.33,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed! 🎉  \n• Bhel Puri – ₹114  \n• Total: ₹114  \n• Estimated delivery: 62 minutes to Mumbai city centre  \n\nI'll keep you posted when the restaurant starts preparing it. Enjoy!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8431,
+            "completion_tokens": 65,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 17.98,
+          "new_orders": [
+            "0fa78188-69c6-499e-b4cb-c9e0103158c4"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "0fa78188-69c6-499e-b4cb-c9e0103158c4",
+          "status": "PLACED",
+          "restaurant_id": "R008",
+          "restaurant_name": "Dosa Cafe 8",
+          "items": [
+            {
+              "dish_id": "D0178",
+              "name": "Bhel Puri",
+              "unit_price": 114,
+              "quantity": 1,
+              "line_total": 114
+            }
+          ],
+          "total": 114,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:46:11.810767+05:30"
+            }
+          ],
+          "eta_minutes": 62,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:20 UTC"
+    },
+    {
+      "id": "I33",
+      "group": "no_match",
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 225.55,
+      "turns": [
+        {
+          "user": "egg fried rice please",
+          "text": "Sorry, no open restaurant in Delhi has a match for “egg fried rice” that fits your diet and allergies, at any price.\n\nSorry, no open restaurant in Delhi has a safe match for “egg fried rice”.  \nYou could try these alternatives:  \n1️⃣ Schezwan Fried Rice (₹277, ~40 min) – Royal Point 3  \n2️⃣ Kung Pao Chicken (₹231, ~35 min) – Royal Point 3  \n3️⃣ Crab Masala (₹395, ~24 min) – Spice Kitchen 15  \n\nWhich one would you like to add?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 11223,
+            "completion_tokens": 1454,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 51.38,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’ve added **Kung Pao Chicken** (₹231) from *Royal Point 3* to your cart.  \n- Total: ₹231  \n- Estimated delivery: ~35 min  \n- Allergens: peanut, soy (safe for your egg allergy)\n\nShall I place the order?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 18588,
+            "completion_tokens": 537,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 134.29,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed!  \n📦 Kung Pao Chicken from Royal Point 3 – ₹231  \n⏱️ Delivery in ~35 min  \n📍 Delhi city centre (no street address saved)\n\nI’ll let you know when the delivery is out. Enjoy!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 13340,
+            "completion_tokens": 76,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 39.56,
+          "new_orders": [
+            "6b364a7d-a005-4cc7-87ec-d082e1cc5abe"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "6b364a7d-a005-4cc7-87ec-d082e1cc5abe",
+          "status": "ACCEPTED",
+          "restaurant_id": "R003",
+          "restaurant_name": "Royal Point 3",
+          "items": [
+            {
+              "dish_id": "D0052",
+              "name": "Kung Pao Chicken",
+              "unit_price": 231,
+              "quantity": 1,
+              "line_total": 231
+            }
+          ],
+          "total": 231,
+          "address": "Delhi city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:50:05.938440+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T18:50:35.938440+05:30"
+            }
+          ],
+          "eta_minutes": 35,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "egg"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "0b628a4",
+      "ran_at": "2026-12-25 13:20 UTC"
     },
     {
       "id": "H08",

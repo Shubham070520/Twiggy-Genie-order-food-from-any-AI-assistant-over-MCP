@@ -88,7 +88,7 @@ Corner cases for each phase of [implementation-plan.md](implementation-plan.md),
 | SRCH-05 | The query contains `%`, `_`, quotes or SQL | Treated as plain text | P0 |
 | SRCH-06 | The query is very long, or only spaces or emoji | Length-limited; blank counts as no query | P2 |
 | SRCH-07 | Different case or spelling: "PANEER", "biriyani", "veg momos" | Case is ignored; common spellings are mapped; otherwise an honest empty result | P1 |
-| SRCH-08 | "Dessert" is searched but the cuisine is stored as "Desserts" | Singular and plural both match | P1 |
+| SRCH-08 | "Dessert" is searched but the cuisine is stored as "Desserts" | Singular and plural both match, including "biryanis" and "idlis" | P1 |
 | SRCH-09 | The best match is at a closed restaurant | Left out by default; if requested, marked `is_open: false` | P1 |
 | SRCH-10 | A restaurant is marked open but lists hours of 18:00 to 02:00, and it is noon | Can take orders, because `is_open` decides | P1 |
 | SRCH-11 | `exclude_allergens` is an empty list | Profile allergens still apply | P0 |
