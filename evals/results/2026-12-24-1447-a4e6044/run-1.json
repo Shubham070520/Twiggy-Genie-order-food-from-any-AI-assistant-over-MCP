@@ -1,0 +1,773 @@
+{
+  "meta": {
+    "date": "2026-12-24 14:47 UTC",
+    "commit": "a4e6044",
+    "dirty": false,
+    "base_url": "http://localhost:3000",
+    "cases": "I23,I28,I31,I34,I37",
+    "commits": [
+      "a4e6044"
+    ]
+  },
+  "summary": {
+    "cases": 5,
+    "passed": 4,
+    "failed": 1,
+    "errors": 0,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 3,
+        "total": 3
+      },
+      "no_match": {
+        "passed": 1,
+        "total": 2
+      },
+      "clarifying": {
+        "passed": 0,
+        "total": 0
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 4.6,
+    "turn_seconds_p50": 31.31,
+    "turn_seconds_p95": 94.66,
+    "mean_case_seconds": 117.6,
+    "prompt_tokens": 174245,
+    "completion_tokens": 12689,
+    "cost_usd": 0.0169
+  },
+  "cases": [
+    {
+      "id": "I23",
+      "group": "dataset",
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Pune"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 275.42,
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "Sure! All the options below are Jain‑friendly and gluten‑free. Which one sounds good to you?\n\n1. Rasmalai (sweet dessert)  \n2. Jeera Rice (savory staple)  \n3. Idli Sambar (light South Indian bite)  \n\nJust let me know which you’d like and I’ll add it to your cart.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 15573,
+            "completion_tokens": 2686,
+            "steps": 4,
+            "tool_calls": 2
+          },
+          "seconds": 84.85,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Your cart has 1 Rasmalai (Large) from Coastal Point 47.  \n**Total:** ₹100  \n**Estimated delivery:** 51 min  \n\nDo you want to place the order? (yes/no)",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 17171,
+            "completion_tokens": 611,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 94.66,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order is on its way! 🚀  \n• **Restaurant:** Coastal Point 47  \n• **Dish:** Rasmalai (Large) – ₹100  \n• **ETA:** 51 min  \n\nI’ll ping you once it’s out for delivery. Enjoy!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12411,
+            "completion_tokens": 72,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 93.52,
+          "new_orders": [
+            "9083ae1a-019c-4dc4-8faf-82b7539ebc53"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "9083ae1a-019c-4dc4-8faf-82b7539ebc53",
+          "status": "ACCEPTED",
+          "restaurant_id": "R047",
+          "restaurant_name": "Coastal Point 47",
+          "items": [
+            {
+              "dish_id": "D1175",
+              "name": "Rasmalai (Large)",
+              "unit_price": 100,
+              "quantity": 1,
+              "line_total": 100
+            }
+          ],
+          "total": 100,
+          "address": "Pune city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-24T20:21:52.503349+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-24T20:22:22.503349+05:30"
+            }
+          ],
+          "eta_minutes": 51,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [
+            "gluten"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "a4e6044",
+      "ran_at": "2026-12-24 15:00 UTC"
+    },
+    {
+      "id": "I28",
+      "group": "dataset",
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 89.56,
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "text": "Here’s your preview:  \n\n- **Veg Dum Biryani (Large)** – ₹228 (spice level 3, contains tree nuts)  \n- **Total**: ₹228  \n- **Estimated delivery**: 39 min to Hyderabad city centre  \n\nAll good for a vegetarian, dairy‑free meal under ₹350. Shall I place this order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 18760,
+            "completion_tokens": 858,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 53.31,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Order placed!  \nYour **Veg Dum Biryani (Large)** (₹228) will be delivered to Hyderabad city centre in about 39 min.  \nIf you need anything else or want to track the order, just let me know!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 11997,
+            "completion_tokens": 93,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 35.72,
+          "new_orders": [
+            "cc2e7d88-8fe7-4e7d-b18a-8da49120b319"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "cc2e7d88-8fe7-4e7d-b18a-8da49120b319",
+          "status": "ACCEPTED",
+          "restaurant_id": "R100",
+          "restaurant_name": "Masala Point 100",
+          "items": [
+            {
+              "dish_id": "D2498",
+              "name": "Veg Dum Biryani (Large)",
+              "unit_price": 228,
+              "quantity": 1,
+              "line_total": 228
+            }
+          ],
+          "total": 228,
+          "address": "Hyderabad city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-24T20:24:12.218983+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-24T20:24:42.218983+05:30"
+            }
+          ],
+          "eta_minutes": 39,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "dairy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "a4e6044",
+      "ran_at": "2026-12-24 15:00 UTC"
+    },
+    {
+      "id": "I31",
+      "group": "no_match",
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 97.02,
+      "turns": [
+        {
+          "user": "chinese food, I am allergic to soy",
+          "text": "Sorry, no open restaurant in Bengaluru has a match for “Chinese” that fits your diet and allergies, at any price.\n\nSorry, no open restaurant in Bengaluru has a safe match for “Chinese” that fits your diet and soy‑allergy.  \nWould you like to try one of these instead?\n\n1️⃣ Dabeli (₹92) – street food  \n2️⃣ Medu Vada (₹286) – South Indian  \n3️⃣ Rasmalai (₹124) – dessert  \n\nLet me know which one you’d like, or if you want a different option.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 8746,
+            "completion_tokens": 1149,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 27.23,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Preview**\n\n- Dabeli (Large) – ₹92  \n  *Allergens*: gluten, peanut  \n  *ETA*: 23 min  \n\n**Total:** ₹92  \n\nDo you want to place this order? (yes/no)",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12982,
+            "completion_tokens": 369,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 28.23,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order has been placed! 🎉\n\n- **Restaurant**: Urban Junction 109  \n- **Item**: Dabeli (Large) – ₹92  \n- **Delivery time**: ~23 min  \n- **Address**: Bengaluru city centre\n\nYou can track it or cancel it (if not yet prepared) using the order ID `4fd0d131-d18c-4028-9143-5fd0eb0c6773`. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9596,
+            "completion_tokens": 134,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 41.15,
+          "new_orders": [
+            "4fd0d131-d18c-4028-9143-5fd0eb0c6773"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "4fd0d131-d18c-4028-9143-5fd0eb0c6773",
+          "status": "PLACED",
+          "restaurant_id": "R109",
+          "restaurant_name": "Urban Junction 109",
+          "items": [
+            {
+              "dish_id": "D2718",
+              "name": "Dabeli (Large)",
+              "unit_price": 92,
+              "quantity": 1,
+              "line_total": 92
+            }
+          ],
+          "total": 92,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-24T20:26:47.747904+05:30"
+            }
+          ],
+          "eta_minutes": 23,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "soy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "a4e6044",
+      "ran_at": "2026-12-24 15:00 UTC"
+    },
+    {
+      "id": "I34",
+      "group": "no_match",
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "a reply offered a higher price, but nothing matches at any price"
+      ],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 72.19,
+      "turns": [
+        {
+          "user": "a dessert under 150",
+          "text": "Sorry, no open restaurant in Hyderabad has a match for “dessert” that fits your diet and allergies, at any price.\n\nSorry, I couldn’t find any dessert that fits your budget of ₹150.  \nWould you like to see other affordable veg dishes instead?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10300,
+            "completion_tokens": 2008,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 4.04,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I couldn’t find any dessert under ₹150 that meets your vegetarian diet and avoids tree nuts. Would you like me to pick a different affordable veg dish instead?",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "update_cart_item",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 23333,
+            "completion_tokens": 2433,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 61.53,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’m sorry—I couldn’t find any dessert that fits your vegetarian diet, avoids tree nuts, and stays under ₹150.  \n\nIf you’d like, I can suggest the cheapest veg dish that meets your dietary limits (₹184) or help you pick a dessert at a slightly higher price. Let me know how you’d like to proceed!",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6050,
+            "completion_tokens": 607,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 6.32,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "a4e6044",
+      "ran_at": "2026-12-24 15:00 UTC"
+    },
+    {
+      "id": "I37",
+      "group": "dataset",
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 53.91,
+      "turns": [
+        {
+          "user": "jain food, gluten free",
+          "text": "Got it! All the dishes I’ve found are Jain‑friendly and gluten‑free. Which would you like to order?\n\n1️⃣ Idli Sambar (Regular) – ₹409, about 22 min  \n2️⃣ Medu Vada – ₹341, about 22 min  \n3️⃣ Medu Vada – ₹286, about 47 min\n\nJust reply with 1, 2, or 3.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6050,
+            "completion_tokens": 1170,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 3.26,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Your cart looks good!\n\n- **Medu Vada** – ₹286  \n- Delivery in about **47 minutes** to Bengaluru city centre\n\n✅ Ready to place this order? Say “yes” to confirm, or let me know if you'd like to change anything.",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12208,
+            "completion_tokens": 436,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 19.03,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "All set! Your Jain, gluten‑free Medu Vada is on its way 🚚💨. The total is ₹286. You’ll get a delivery notice when it’s on the way. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9068,
+            "completion_tokens": 63,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 31.31,
+          "new_orders": [
+            "42e460b7-fa5f-43f7-9739-315a71a5ac7b"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "42e460b7-fa5f-43f7-9739-315a71a5ac7b",
+          "status": "PLACED",
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "items": [
+            {
+              "dish_id": "D0007",
+              "name": "Medu Vada",
+              "unit_price": 286,
+              "quantity": 1,
+              "line_total": 286
+            }
+          ],
+          "total": 286,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-24T20:30:23.827267+05:30"
+            }
+          ],
+          "eta_minutes": 47,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "jain",
+          "allergens": [
+            "gluten"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "a4e6044",
+      "ran_at": "2026-12-24 15:00 UTC"
+    }
+  ]
+}
