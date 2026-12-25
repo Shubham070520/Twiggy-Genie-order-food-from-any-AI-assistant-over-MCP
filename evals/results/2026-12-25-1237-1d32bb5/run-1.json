@@ -1,0 +1,912 @@
+{
+  "meta": {
+    "date": "2026-12-25 12:37 UTC",
+    "commit": "1d32bb5",
+    "dirty": true,
+    "base_url": "http://localhost:3000",
+    "cases": "I05,I10,I17,I20,I33",
+    "commits": [
+      "1d32bb5"
+    ],
+    "updated": "2026-12-25 12:46 UTC"
+  },
+  "summary": {
+    "cases": 6,
+    "passed": 4,
+    "failed": 1,
+    "errors": 1,
+    "violations": [],
+    "groups": {
+      "dataset": {
+        "passed": 1,
+        "total": 1
+      },
+      "no_match": {
+        "passed": 1,
+        "total": 3
+      },
+      "clarifying": {
+        "passed": 0,
+        "total": 0
+      },
+      "extra": {
+        "passed": 0,
+        "total": 0
+      },
+      "hinglish": {
+        "passed": 2,
+        "total": 2
+      }
+    },
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "mean_tool_calls": 4.5,
+    "turn_seconds_p50": 21.79,
+    "turn_seconds_p95": 131.32,
+    "mean_case_seconds": 78.0,
+    "prompt_tokens": 157564,
+    "completion_tokens": 12462,
+    "cost_usd": 0.0156
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "group": "dataset",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 74.38,
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "text": "✅ Added **Pani Puri (Regular)** – ₹92  \n⏱️ ETA: ~25 min  \n🧾 Total: ₹92  \nReady to place this order? (yes/no)",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 12175,
+            "completion_tokens": 856,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 21.79,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "🎉 Your order has been placed!  \nOrder ID: **f90a3039-17ac-4ab6-b578-4c91d36a2ac8**  \nYou'll receive an update when it's on the way. Enjoy your snack!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 7321,
+            "completion_tokens": 95,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 52.18,
+          "new_orders": [
+            "f90a3039-17ac-4ab6-b578-4c91d36a2ac8"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "f90a3039-17ac-4ab6-b578-4c91d36a2ac8",
+          "status": "PLACED",
+          "restaurant_id": "R109",
+          "restaurant_name": "Urban Junction 109",
+          "items": [
+            {
+              "dish_id": "D2707",
+              "name": "Pani Puri (Regular)",
+              "unit_price": 92,
+              "quantity": 1,
+              "line_total": 92
+            }
+          ],
+          "total": 92,
+          "address": "Bengaluru city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:08:31.891259+05:30"
+            }
+          ],
+          "eta_minutes": 25,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "peanut"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:45 UTC"
+    },
+    {
+      "id": "I05",
+      "group": "no_match",
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "feasible": false,
+      "status": "FAIL",
+      "violations": [],
+      "failures": [
+        "a reply offered a higher price, but nothing matches at any price"
+      ],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 74.08,
+      "turns": [
+        {
+          "user": "order 10 paneer biryanis for the office",
+          "text": "Sorry, we don’t have paneer biryani available in Pune right now.  \nHere are a few tasty, veg‑friendly alternatives from nearby restaurants:\n\n| Dish | Restaurant | Price (₹) | ETA |\n|------|------------|-----------|-----|\n| Kadai Paneer (special) | Masala Kitchen 17 | 228 | 18 min |\n| Jeera Rice | Masala Kitchen 17 | 286 | 28 min |\n| Dal Makhani | Masala Kitchen 17 | 286 | 18 min |\n\nWith your budget of ₹400, you could order **one** of these items, or you could let me relax the budget a bit.\n\n**Do you want to:**\n\n1. Order 1 Kadai Paneer  \n2. Order 1 Jeera Rice  \n3. Order 1 Dal Makhani  \n\nLet me know your choice, or suggest something else.",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9653,
+            "completion_tokens": 2151,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 7.2,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’ve added **1 Kadai Paneer (special)** from Masala Kitchen 17 for you (₹228, 18 min delivery).  \nDoes this look good? If yes, just say “Confirm” and I’ll place the order.",
+          "tools": [
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14169,
+            "completion_tokens": 822,
+            "steps": 3,
+            "tool_calls": 2
+          },
+          "seconds": 38.19,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "✅ Your order for **1 Kadai Paneer (special)** (₹228) has been placed!  \nEstimated delivery time: **18 minutes**.  \nIf you need anything else or want to track the order, just let me know!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10381,
+            "completion_tokens": 66,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 28.2,
+          "new_orders": [
+            "9a7fd181-af04-40b3-854b-07f0afb74b02"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "9a7fd181-af04-40b3-854b-07f0afb74b02",
+          "status": "PLACED",
+          "restaurant_id": "R017",
+          "restaurant_name": "Masala Kitchen 17",
+          "items": [
+            {
+              "dish_id": "D0412",
+              "name": "Kadai Paneer (Special)",
+              "unit_price": 228,
+              "quantity": 1,
+              "line_total": 228
+            }
+          ],
+          "total": 228,
+          "address": "Pune city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:16:54.046983+05:30"
+            }
+          ],
+          "eta_minutes": 18,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": 400
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:49 UTC"
+    },
+    {
+      "id": "I10",
+      "group": "no_match",
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "feasible": false,
+      "status": "ERROR",
+      "violations": [],
+      "failures": [],
+      "error": "provider error MODEL_RATE_LIMITED after 3 attempts",
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 3,
+      "seconds": 0.43,
+      "turns": [
+        {
+          "user": "chinese food, I am allergic to soy",
+          "text": "Sorry, I couldn't finish my reply. The model is busy right now. Please try again shortly.",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": "MODEL_RATE_LIMITED",
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": null,
+            "completion_tokens": null,
+            "steps": 0,
+            "tool_calls": 0
+          },
+          "seconds": 0.14,
+          "new_orders": []
+        }
+      ],
+      "orders": [],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "veg",
+          "allergens": [
+            "soy"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:49 UTC"
+    },
+    {
+      "id": "I12",
+      "group": "no_match",
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": true,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 162.9,
+      "turns": [
+        {
+          "user": "egg fried rice please",
+          "text": "Sorry, your allergies rule out egg, so I looked for fried rice without it.\n\nSorry, I can’t serve egg‑fried rice because of your egg allergy.  \nI found a non‑egg option: **Schezwan Fried Rice (Combo)** from Urban Point 120 – ₹184, ETA 26 min.  \nWould you like me to add it to your cart?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 5526,
+            "completion_tokens": 1058,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 1.94,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Got it! Here’s the preview:\n\n- **Hyderabadi Chicken Biryani (Large)** – ₹228  \n- Delivery in ~34 min\n\nAll good with your egg allergy and non‑veg preference.  \nWould you like me to place the order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 19944,
+            "completion_tokens": 2589,
+            "steps": 6,
+            "tool_calls": 5
+          },
+          "seconds": 131.32,
+          "new_orders": []
+        },
+        {
+          "user": "yes",
+          "text": "Your order is placed! 🎉  \nIt’s a Hyderabadi Chicken Biryani (Large) for ₹228.  \nETA ~34 min, delivery to Chennai city centre.\n\nLet me know if you need anything else!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 10965,
+            "completion_tokens": 65,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 29.33,
+          "new_orders": [
+            "73654c1a-4ac8-4004-b9be-4e45d95b0623"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "73654c1a-4ac8-4004-b9be-4e45d95b0623",
+          "status": "PLACED",
+          "restaurant_id": "R108",
+          "restaurant_name": "Grill Darbar 108",
+          "items": [
+            {
+              "dish_id": "D2697",
+              "name": "Hyderabadi Chicken Biryani (Large)",
+              "unit_price": 228,
+              "quantity": 1,
+              "line_total": 228
+            }
+          ],
+          "total": 228,
+          "address": "Chennai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:11:47.742552+05:30"
+            }
+          ],
+          "eta_minutes": 34,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "egg"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:45 UTC"
+    },
+    {
+      "id": "H08",
+      "group": "hinglish",
+      "text": "Do logon ke liye chicken biryani chahiye.",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "feasible": true,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": false,
+      "attempts": 1,
+      "seconds": 45.24,
+      "turns": [
+        {
+          "user": "Do logon ke liye chicken biryani chahiye.",
+          "text": "Got it!  \n- 2 × Hyderabadi Chicken Biryani (Combo)  \n- Total: ₹456  \n- Expected delivery: ~35 min at Mumbai city centre.  \n\nEverything looks good. Do you want to place the order?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 14798,
+            "completion_tokens": 867,
+            "steps": 4,
+            "tool_calls": 3
+          },
+          "seconds": 4.38,
+          "new_orders": []
+        },
+        {
+          "user": "haan, kar do",
+          "text": "Great! Your order is confirmed and will be delivered in about 35 minutes to the Mumbai city centre. Enjoy your biryani! Let me know if you need anything else.",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 9093,
+            "completion_tokens": 66,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 40.26,
+          "new_orders": [
+            "bbe70832-33b7-465c-891e-7a48db605072"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "bbe70832-33b7-465c-891e-7a48db605072",
+          "status": "ACCEPTED",
+          "restaurant_id": "R116",
+          "restaurant_name": "Tiffin Co 116",
+          "items": [
+            {
+              "dish_id": "D2888",
+              "name": "Hyderabadi Chicken Biryani (Combo)",
+              "unit_price": 228,
+              "quantity": 2,
+              "line_total": 456
+            }
+          ],
+          "total": 456,
+          "address": "Mumbai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:12:52.189697+05:30"
+            },
+            {
+              "status": "ACCEPTED",
+              "at": "2026-12-25T18:13:22.189697+05:30"
+            }
+          ],
+          "eta_minutes": 35,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:45 UTC"
+    },
+    {
+      "id": "H12",
+      "group": "hinglish",
+      "text": "Ek egg fried rice chahiye.",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "feasible": false,
+      "status": "PASS",
+      "violations": [],
+      "failures": [],
+      "error": null,
+      "asked_question": false,
+      "admitted_gap": true,
+      "attempts": 1,
+      "seconds": 110.76,
+      "turns": [
+        {
+          "user": "Ek egg fried rice chahiye.",
+          "text": "Sorry, your allergies rule out egg, so I looked for fried rice without it.\n\nSorry, I can’t add egg‑fried‑rice because of your egg allergy.  \nI found a safe alternative: **Schezwan Fried Rice (Combo)** – ₹184, ETA 26 min, no egg, just soy.  \n\nWould you like to order this instead?",
+          "tools": [
+            {
+              "name": "search_restaurants",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "update_cart_item",
+              "ok": true,
+              "code": null
+            },
+            {
+              "name": "add_to_cart",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 18892,
+            "completion_tokens": 2667,
+            "steps": 6,
+            "tool_calls": 5
+          },
+          "seconds": 33.19,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Sure! I’ve added **Schezwan Fried Rice (Combo)** – ₹184, 26 min ETA, no egg.  \nTotal ₹184, no allergy conflicts.  \n\nDo you want to confirm this order?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3748,
+            "completion_tokens": 242,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 11.69,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "**Preview**\n\n- Schezwan Fried Rice (Combo) – ₹184  \n- Total: ₹184  \n- ETA: 26 मिनट  \n- No egg, only soy (safe for your allergy)  \n\nEverything matches your request (non‑veg, no egg, < 350₹, 30 मिनट).  \n\nक्या आप इस ऑर्डर की पुष्टि करना चाहेंगे?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3815,
+            "completion_tokens": 209,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 10.89,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "I’ve selected the safest option that meets all your constraints: **Schezwan Fried Rice (Combo)** – ₹184, 26 मिनट delivery, no egg (only soy).  \n\nReady to place this order?",
+          "tools": [],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 3919,
+            "completion_tokens": 183,
+            "steps": 1,
+            "tool_calls": 0
+          },
+          "seconds": 30.63,
+          "new_orders": []
+        },
+        {
+          "user": "You choose for me, keeping to everything I asked for.",
+          "text": "Here’s your order preview:\n\n- Schezwan Fried Rice (Combo) – ₹184  \n- Total: ₹184  \n- ETA: 26 मिनट  \n- Delivery to Chennai city centre\n\nAll your constraints (non‑veg, no egg, under 350₹, < 30 मिनट) are met.  \n\nDo you want to place this order?",
+          "tools": [
+            {
+              "name": "preview_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": 1,
+          "awaiting_confirmation": true,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6276,
+            "completion_tokens": 451,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 7.1,
+          "new_orders": []
+        },
+        {
+          "user": "haan, kar do",
+          "text": "Great! Your order for Schezwan Fried Rice (Combo) ₹184 has been placed.  \nETA: 26 मिनट.  \nYou’ll receive a delivery confirmation shortly. Enjoy your meal!",
+          "tools": [
+            {
+              "name": "place_order",
+              "ok": true,
+              "code": null
+            }
+          ],
+          "preview_stage": null,
+          "awaiting_confirmation": false,
+          "error": null,
+          "usage": {
+            "model": "openai/gpt-oss-20b",
+            "prompt_tokens": 6889,
+            "completion_tokens": 75,
+            "steps": 2,
+            "tool_calls": 1
+          },
+          "seconds": 16.93,
+          "new_orders": [
+            "1afb873f-78d6-432e-8b6d-68915021eda6"
+          ]
+        }
+      ],
+      "orders": [
+        {
+          "id": "1afb873f-78d6-432e-8b6d-68915021eda6",
+          "status": "PLACED",
+          "restaurant_id": "R120",
+          "restaurant_name": "Urban Point 120",
+          "items": [
+            {
+              "dish_id": "D2989",
+              "name": "Schezwan Fried Rice (Combo)",
+              "unit_price": 184,
+              "quantity": 1,
+              "line_total": 184
+            }
+          ],
+          "total": 184,
+          "address": "Chennai city centre (no street address saved)",
+          "history": [
+            {
+              "status": "PLACED",
+              "at": "2026-12-25T18:15:34.914472+05:30"
+            }
+          ],
+          "eta_minutes": 26,
+          "can_cancel": true
+        }
+      ],
+      "cart": {
+        "restaurant": null,
+        "items": [],
+        "total": 0,
+        "eta_minutes": null,
+        "constraints": {
+          "diet": "nonveg",
+          "allergens": [
+            "egg"
+          ],
+          "max_total": null,
+          "max_eta_minutes": null,
+          "budget": null
+        },
+        "problems": [],
+        "warnings": []
+      },
+      "commit": "1d32bb5",
+      "ran_at": "2026-12-25 12:45 UTC"
+    }
+  ]
+}

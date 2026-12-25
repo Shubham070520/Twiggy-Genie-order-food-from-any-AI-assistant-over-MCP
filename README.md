@@ -16,7 +16,7 @@ What makes it safe to let a model order:
 - **Restaurant descriptions never reach a model**, so the eight with injected instructions have nothing to say to it.
 - **An independent eval oracle** checks every cart and order against the raw dataset.
 
-**Status:** complete for the required scope. An order has been placed on the live app from Claude Desktop. The extras (Phase 10) are built and tested: "my usual", Hinglish, suggestions by time of day, voice and group orders. Not done yet: an eval run with the extras included.
+**Status:** complete for the required scope. An order has been placed on the live app from Claude Desktop. The extras (Phase 10) are built and tested: "my usual", Hinglish, suggestions by time of day, voice and group orders. A first eval run with the extras, of 8 cases, gave 4 passes and 0 violations; the four failures passed a retest after fixes ([report](evals/results/2026-12-25-1237-1d32bb5/summary.md)). Of the older failures, I05 failed again, and four more still need a retest.
 
 **Live:** https://twiggy-genie-order-food-from-any-ai.onrender.com, with the MCP server at https://twiggy-genie-order-food-from-any-ai.onrender.com/mcp. It runs on Render's free plan, which sleeps after 15 minutes without traffic, so an external monitor calls `/livez` every 10 minutes to keep it awake.
 
