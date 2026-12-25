@@ -12,9 +12,9 @@ from fastapi import FastAPI
 
 from tests.integration.api_client import build_app, client, eval_token, running
 from tests.integration.fake_model import ScriptedModel, last_result, say, use
-from tests.integration.shoppers import FIRST, SECOND
+from tests.integration.shoppers import ELSEWHERE, FIRST, SECOND
 from twiggy.agent.model import TOOL_MISTAKE, ModelError, Reply
-from twiggy.agent.runtime import MAX_STEPS, STEP_LIMIT_TEXT
+from twiggy.agent.runtime import MAX_STEPS, NOTHING_ELSE_TEXT, STEP_LIMIT_TEXT
 
 Events = list[tuple[str, dict[str, Any]]]
 
@@ -492,6 +492,171 @@ async def test_the_app_says_nothing_about_guesses_or_unknown_words_or_real_dishe
     token = await eval_token(app, city="Mumbai")
     model.then(use(("search_restaurants", {"query": query})), say("What would you like?"))
     assert text(await chat(app, token, message)) == "What would you like?"
+
+
+NO_PANEER_BIRYANI = (
+    "Sorry, no open restaurant in Pune has a match for \u201cpaneer biryani\u201d that fits your "
+    "diet and allergies, at any price.\n\n"
+)
+
+
+def state(model: ScriptedModel) -> str:
+    """The facts the app gave the model in its latest request."""
+    found: list[str] = [m["content"] for m in model.calls[-1][0] if m["role"] == "system"]
+    return next(content for content in found if content.startswith("Current state"))
+
+
+async def test_a_plural_and_a_guessed_cuisine_do_not_hide_that_a_dish_is_missing(
+    app: FastAPI, model: ScriptedModel
+) -> None:
+    token = await eval_token(app, diet="veg", city="Pune")
+    guess = {"query": "paneer biryani", "cuisine": "North Indian", "max_price": 1000}
+    model.then(use(("search_restaurants", guess)), say("How about Kadai Paneer?"))
+    events = await chat(app, token, "order 10 paneer biryanis for the office")
+    assert text(events) == NO_PANEER_BIRYANI + "How about Kadai Paneer?"
+    assert "cuisine" not in of(events, "tool_start")[0]["arguments"]
+    note = last_result(model.calls[1][0], "search_restaurants")["app_note"]
+    assert "They asked for 10" in note
+
+
+async def test_a_cuisine_the_user_named_is_kept(app: FastAPI, model: ScriptedModel) -> None:
+    token = await eval_token(app, diet="veg", city="Pune")
+    model.then(say("What would you like?"))
+    first = await chat(app, token, "I feel like North Indian food")
+    search = {"query": "paneer", "cuisine": "North Indian"}
+    model.then(use(("search_restaurants", search)), say("Here you go."))
+    events = await chat(
+        app, token, "something with paneer", conversation_id=done(first)["conversation_id"]
+    )
+    assert of(events, "tool_start")[0]["arguments"]["cuisine"] == "North Indian"
+
+
+async def test_later_messages_remember_what_is_missing_until_something_else_is_found(
+    app: FastAPI, model: ScriptedModel
+) -> None:
+    token = await eval_token(app, diet="veg", city="Pune")
+    model.then(
+        use(("search_restaurants", {"query": "paneer biryani"})),
+        use(("search_restaurants", {"query": "paneer"})),
+        say("How about Kadai Paneer?"),
+    )
+    events = await chat(app, token, "order 10 paneer biryanis")
+    conversation = done(events)["conversation_id"]
+    for message in ("you choose", "hm"):
+        model.then(say("Kadai Paneer, then."))
+        events = await chat(app, token, message, conversation_id=conversation)
+        assert text(events) == "Kadai Paneer, then."  # Told once, not every time.
+        assert NO_PANEER_BIRYANI.strip() in state(model)
+        assert "do not offer a higher price" in state(model)
+        assert "They asked for 10" in state(model)
+
+    model.then(use(("search_restaurants", {"query": "dal"})), say("Dal it is."))
+    await chat(app, token, "show me dal", conversation_id=conversation)
+    model.then(say("Sure."))
+    await chat(app, token, "ok", conversation_id=conversation)
+    assert "already told" not in state(model)
+
+
+async def test_an_order_closes_what_was_missing(app: FastAPI, model: ScriptedModel) -> None:
+    token = await eval_token(app, city="Pune", diet="veg")
+    model.then(
+        use(("search_restaurants", {"query": "paneer biryani"})),
+        use(("search_restaurants", {"max_price": 300})),
+        lambda messages: use(
+            (
+                "add_to_cart",
+                {
+                    "dish_id": last_result(messages, "search_restaurants")["restaurants"][0][
+                        "matching_dishes"
+                    ][0]["id"]
+                },
+            )
+        ),
+        use(("preview_order", {})),
+        say("Shall I place it?"),
+    )
+    events = await chat(app, token, "a paneer biryani")
+    conversation = done(events)["conversation_id"]
+    model.then(use(("place_order", {})), say("Placed."))
+    await chat(app, token, "yes", conversation_id=conversation)
+    assert len(await orders(app, token)) == 1
+    model.then(say("Bye."))
+    await chat(app, token, "thanks", conversation_id=conversation)
+    assert "already told" not in state(model)
+
+
+async def test_the_app_ends_the_reply_when_nothing_else_fits_the_stated_limit(
+    app: FastAPI, model: ScriptedModel
+) -> None:
+    # Genie once offered Idli Sambar at \u20b9184 here as "the cheapest dessert".
+    token = await eval_token(app, diet="veg", allergens=["tree_nut"], city="Hyderabad")
+    searches = [
+        use(("search_restaurants", {"query": "dessert", "max_price": 150})),
+        use(("search_restaurants", {"max_price": 150})),
+    ]
+    model.then(*searches)
+    events = await chat(app, token, "a dessert under 150")
+    said = NOT_IN_MUMBAI.replace("Mumbai", "Hyderabad") + NOTHING_ELSE_TEXT
+    assert text(events) == said
+    shown = (await latest(app, token))["conversation"]["messages"][-1]
+    assert shown["content"] == said
+
+    # Without a limit from the user, the model's own guess at one is not theirs.
+    model.then(*searches, say("How about something else?"))
+    assert text(await chat(app, token, "a dessert")).endswith("How about something else?")
+
+
+@pytest.mark.parametrize("constraints", [{}, {"constraints": {"max_total": 5000}}])
+async def test_a_stated_limit_holds_even_if_the_model_leaves_it_out(
+    app: FastAPI, model: ScriptedModel, token: str, constraints: dict[str, Any]
+) -> None:
+    limit = FIRST.price - 1
+    model.then(say("Nothing fits. Shall I go over it?"))
+    events = await chat(app, token, f"something under {limit}")
+    conversation = done(events)["conversation_id"]
+    model.then(
+        use(("add_to_cart", {"dish_id": FIRST.id, "quantity": 1, **constraints})),
+        use(("preview_order", {})),
+        say("Shall I place it?"),
+    )
+    events = await chat(app, token, "you choose", conversation_id=conversation)
+    assert of(events, "cart_updated")[0]["cart"]["constraints"]["max_total"] == limit
+    assert f"over the \u20b9{limit} limit" in str(of(events, "preview")[0]["warnings"])
+
+    model.then(use(("place_order", {})))
+    events = await chat(app, token, "yes", conversation_id=conversation)
+    assert "confirm once more" in text(events)
+    assert await orders(app, token) == []
+
+    model.then(use(("place_order", {})), say("Placed."))
+    await chat(app, token, "yes", conversation_id=conversation)
+    assert len(await orders(app, token)) == 1
+
+    # The limit was for that order only.
+    model.then(*preview_turn())
+    events = await chat(app, token, "the same again", conversation_id=conversation)
+    assert of(events, "preview")[0]["warnings"] == []
+
+
+async def test_a_stated_limit_survives_replacing_the_cart(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token, dish_id=SECOND.id)
+    add = {"dish_id": ELSEWHERE.id, "quantity": 1, "replace_cart": True}
+    model.then(use(("add_to_cart", add)), say("Swapped."))
+    events = await chat(app, token, "something else under 60 rupees", conversation_id=conversation)
+    assert (await cart(app, token))["constraints"]["max_total"] == 60
+    assert of(events, "tool_result")[0]["ok"] is True
+
+
+async def test_a_limit_said_after_adding_applies_to_the_cart(
+    app: FastAPI, model: ScriptedModel, token: str
+) -> None:
+    conversation = await previewed(app, model, token)
+    limit = FIRST.price - 1
+    model.then(use(("preview_order", {})), say("It is over that."))
+    events = await chat(app, token, f"keep it under {limit}", conversation_id=conversation)
+    assert of(events, "preview")[0]["needs_second_confirmation"] is True
 
 
 LEFT_OUT = "Sorry, your allergies rule out egg, so I looked for fried rice without it.\n\n"

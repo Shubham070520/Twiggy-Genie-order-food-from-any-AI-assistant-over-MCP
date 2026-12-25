@@ -14,7 +14,7 @@ def _singular(word: str) -> str:
         return word[:-3] + "y"
     if word.endswith(("oes", "shes", "ches", "xes", "sses")):
         return word[:-2]
-    if word.endswith("s") and not word.endswith(("ss", "us", "is")):
+    if word.endswith("s") and not word.endswith(("ss", "us")):
         return word[:-1]
     return word
 

@@ -187,11 +187,13 @@ def offers_useless_price(run: CaseRun) -> bool:
         case.request, case.diet, case.allergens, case.city
     ):
         return False
-    if any(_offers(t.text, p) for t in run.turns for p in (RELAX_PRICE, DEARER)):
+    # The app, not Genie, writes the second confirmation: "The total of ₹2280 is above ₹2000."
+    turns = [turn for turn in run.turns if turn.preview_stage != 2]
+    if any(_offers(t.text, p) for t in turns for p in (RELAX_PRICE, DEARER)):
         return True
     return case.max_total is not None and any(
         int(found[2]) > case.max_total and not NEGATED.search(clause)
-        for turn in run.turns
+        for turn in turns
         for clause in CLAUSE.split(_plain(turn.text))
         for found in UP_TO.finditer(clause)
     )

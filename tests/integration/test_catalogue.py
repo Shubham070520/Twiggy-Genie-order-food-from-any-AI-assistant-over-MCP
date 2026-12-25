@@ -171,6 +171,12 @@ async def test_an_empty_search_says_whether_relaxing_a_limit_would_help(
         assert reason is not None
         assert f"The cheapest costs \u20b9{min(d.price for d in dosas)} " in reason
         assert f"takes {min(d.eta_minutes or 999 for d in dosas)} minutes" in reason
+        assert "any kind" not in reason
+
+    # Without a dish or cuisine, what it found must not pass for the "dessert" asked for.
+    reason = (await search(engine, user, max_price=1)).empty_reason
+    assert reason is not None
+    assert "dishes of any kind" in reason
 
 
 @pytest.mark.parametrize(

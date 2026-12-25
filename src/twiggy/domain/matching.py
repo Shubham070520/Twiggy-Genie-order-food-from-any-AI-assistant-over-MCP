@@ -5,11 +5,12 @@ Queries are compared in Python and never become part of an SQL pattern.
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+from itertools import pairwise
 
 from twiggy.domain.allergens import normalise_allergens
 from twiggy.domain.records import DishRecord
 from twiggy.domain.text import words
-from twiggy.domain.types import Diet, VegType
+from twiggy.domain.types import MAX_DISH_QUANTITY, Diet, VegType
 
 _SPELLINGS = {
     variant: usual
@@ -40,6 +41,23 @@ _FILLER = set(
         "mujhe humko chahiye khana kuch koi mangwao mangao dena"
     )
 )
+_NUMBERS = {
+    word: number
+    for number, names in {
+        2: "two do",
+        3: "three teen",
+        4: "four char chaar",
+        5: "five paanch panch",
+        6: "six chhe",
+        7: "seven saat",
+        8: "eight aath",
+        9: "nine nau",
+        10: "ten das",
+        12: "dozen",
+    }.items()
+    for word in words(names)
+}
+_PORTIONS = set(words("x plate portion serving box packet piece pc"))
 # Words that describe a dish without appearing in its name.
 _DESCRIBES: dict[str, Callable[[DishRecord], bool]] = {
     "veg": lambda dish: dish.veg_type == VegType.VEG,
@@ -59,6 +77,18 @@ def search_words(query: str) -> list[str]:
         elif usual not in _FILLER:
             result.append(usual)
     return result
+
+
+def asked_quantity(message: str, dish: Sequence[str]) -> int | None:
+    """How many the user asked for, from a number right before the dish: "10 paneer biryanis"."""
+    asked = [word for word in search_words(message) if word not in _PORTIONS]
+    for index, (number, following) in enumerate(pairwise(asked)):
+        if number == "do" and index:
+            continue  # "bhej do biryani" means "send biryani", not two of them.
+        count = int(number) if number.isdecimal() else _NUMBERS.get(number, 0)
+        if following in dish and 2 <= count <= MAX_DISH_QUANTITY:
+            return count
+    return None
 
 
 def name_matches(wanted: Sequence[str], name: str) -> bool:

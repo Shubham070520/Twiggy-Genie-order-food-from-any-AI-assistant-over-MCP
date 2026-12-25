@@ -251,7 +251,7 @@ def _applied(shopper: Shopper, constraints: Constraints) -> AppliedConstraints:
     )
 
 
-def _empty_reason(safe: Sequence[_Candidate], city: City) -> str:
+def _empty_reason(safe: Sequence[_Candidate], city: City, *, any_dish: bool) -> str:
     """Why a search found nothing, from what is safe once price, time, spice and rating go."""
     if not safe:
         return (
@@ -262,10 +262,18 @@ def _empty_reason(safe: Sequence[_Candidate], city: City) -> str:
         )
     cheapest = min(c.dish.price for c in safe)
     fastest = min(c.eta_minutes for c in safe if c.eta_minutes is not None)
-    return (
+    found = (
         f"{len(safe)} safe dishes match without the price, time, spice and rating limits. The "
         f"cheapest costs ₹{cheapest} and the fastest takes {fastest} minutes."
     )
+    if any_dish:
+        # Genie once called the cheapest of these "the cheapest dessert".
+        found += (
+            " This search named no dish or cuisine, so these are dishes of any kind: do not call "
+            "them what the user asked for. Say that nothing fits the limits, and add one only if "
+            "the user agrees to go over them."
+        )
+    return found
 
 
 # --- Services
@@ -314,7 +322,8 @@ async def search_restaurants(
             for c in _match_query(candidates, filters.query)
             if c.restaurant.is_open and not conflict(c.dish, constraints)
         ]
-        empty_reason = _empty_reason(unlimited, shopper.city)
+        any_dish = not cuisine and not search_words(filters.query)
+        empty_reason = _empty_reason(unlimited, shopper.city, any_dish=any_dish)
         if not unlimited:
             async with reading(engine) as connection:
                 names = await load_food_names(connection)

@@ -32,7 +32,8 @@ from twiggy.agent.model import (
 )
 from twiggy.domain import accounts, cart, conversations
 from twiggy.domain.conversations import StoredMessage, TurnStart
-from twiggy.domain.matching import dropped_request, search_words
+from twiggy.domain.limits import stated_limit
+from twiggy.domain.matching import asked_quantity, dropped_request, search_words
 from twiggy.domain.shop import Shop
 from twiggy.domain.types import Diet, MessageRole
 
@@ -66,10 +67,16 @@ STEP_LIMIT_TEXT = (
     "The cart shows where things stand. How would you like to continue?"
 )
 EMPTY_REPLY_TEXT = "Sorry, I didn't catch that. Could you say it another way?"
+# Said by the app, because Genie presented the cheapest dish of any kind as the one asked for.
+NOTHING_ELSE_TEXT = (
+    "Nothing else that is safe for you fits the limits you gave either. Would you like to change "
+    "one of them, or shall I show you the closest dishes?"
+)
 UNAVAILABLE_NOTE = (
     "The app starts your reply to the user with this: {} Do not repeat it, and do not offer a "
     "higher price or a longer time for it. Only offer dishes that another search returns."
 )
+QUANTITY_NOTE = " They asked for {0}, so offer and add {0} of the dish you suggest instead."
 LEFT_OUT_NOTE = "The app starts your reply to the user with this: {} Do not repeat it."
 REPLY_NUDGE = "Reply to the user now, in a sentence or two, based on the tool results above."
 
@@ -106,6 +113,9 @@ class _Gate:
     # Said by the app before the reply, so that it does not depend on the model.
     notice: str | None = None
     told: str = ""
+    missing: bool = False  # Nothing matches this message's request at any price.
+    # The price limit the user last stated for this order, read from their own words.
+    max_total: int | None = None
 
 
 @dataclass
@@ -160,6 +170,8 @@ class Genie:
             )
             if started.is_new:
                 await cart.forget_stated_constraints(self._shop.engine, user_id)
+            if limit := stated_limit(message):
+                await cart.state_limit(self._shop.engine, user_id, limit)
         except BaseException:
             self._busy.discard(user_id)
             raise
@@ -206,7 +218,11 @@ class Genie:
 
     async def _run(self, turn: Turn, token: str, emit: Callable[[Event | None], None]) -> None:
         started = turn.started
-        gate = _Gate(started.pending_confirmation_id, turn.consented)
+        gate = _Gate(
+            started.pending_confirmation_id,
+            turn.consented,
+            max_total=stated_limit(turn.message) or _earlier_limit(started.history),
+        )
         record = _Record()
         text = ""
         failure: Exception | None = None
@@ -289,11 +305,21 @@ class Genie:
                     gate.can_place,
                     is_affirmative(turn.message),
                     now=self._now(),
+                    gap=None if gate.can_place else _open_gap(turn.started.history),
                 ),
             },
             {"role": "user", "content": turn.message},
         ]
 
+        # The user's own words in this conversation, to tell their filters from the model's guesses.
+        said = {
+            word
+            for text in [
+                turn.message,
+                *(m.content for m in turn.started.history if m.role == MessageRole.USER),
+            ]
+            for word in search_words(text)
+        }
         nudged = False
         for _ in range(self._max_steps):
             reply = await self._ask(messages, _specs(tools, gate.can_place), gate, emit)
@@ -316,9 +342,13 @@ class Genie:
             for call in reply.tool_calls:
                 record.tool_calls += 1
                 gate.card = None
-                result, ends_turn = await self._execute(client, tools, call, gate, emit)
+                result, ends_turn = await self._execute(client, tools, call, gate, emit, said)
+                gap = None
                 if call.name == "search_restaurants":
-                    _note_gap(turn.message, call, gate, result)
+                    gap = _note_gap(turn.message, gate, result)
+                    gate.missing = gate.missing or bool(gap)
+                    if gate.missing and gate.max_total and _found_nothing_at_all(result):
+                        ends_turn = NOTHING_ELSE_TEXT
                 step["calls"].append(
                     {
                         "id": call.id,
@@ -330,6 +360,7 @@ class Genie:
                             call.name, parse_arguments(call.arguments) or {}, result
                         ),
                         "card": gate.card,
+                        "gap": gap,
                     }
                 )
                 messages.append(
@@ -337,8 +368,12 @@ class Genie:
                 )
                 if ends_turn is not None:
                     # A second confirmation must reach the user before anything else happens.
+                    if gate.notice and not gate.told:
+                        ends_turn = f"{gate.notice}\n\n{ends_turn}"
+                        emit(Event("text_delta", {"text": ends_turn}))
+                        return ends_turn
                     emit(Event("text_delta", {"text": ends_turn}))
-                    return ends_turn
+                    return gate.told + ends_turn
 
         emit(Event("text_delta", {"text": STEP_LIMIT_TEXT}))
         return STEP_LIMIT_TEXT
@@ -379,9 +414,14 @@ class Genie:
         call: ToolCall,
         gate: _Gate,
         emit: Callable[[Event | None], None],
+        said: set[str],
     ) -> tuple[_Result, str | None]:
         """Runs one tool call. Returns its result, and text that ends the turn, if any."""
         arguments = parse_arguments(call.arguments)
+        if call.name == "search_restaurants" and arguments:
+            _drop_guessed_cuisine(arguments, said)
+        if call.name == "add_to_cart" and arguments and gate.max_total:
+            _keep_limit(arguments, gate.max_total)
         emit(Event("tool_start", {"id": call.id, "name": call.name, "arguments": arguments or {}}))
         if arguments is None:
             result = _problem(
@@ -466,17 +506,91 @@ class Genie:
         return None
 
 
-def _note_gap(message: str, call: ToolCall, gate: _Gate, result: _Result) -> None:
+def _drop_guessed_cuisine(arguments: dict[str, Any], said: set[str]) -> None:
+    """Removes a cuisine the user never named from a search for a dish they did name.
+
+    It can only hide matches, and a dish missing from one cuisine may exist in another.
+    """
+    cuisine, query = arguments.get("cuisine"), arguments.get("query")
+    if not isinstance(cuisine, str) or not isinstance(query, str):
+        return
+    dish = set(search_words(query))
+    if dish and dish <= said and not set(search_words(cuisine)) <= said:
+        del arguments["cuisine"]
+
+
+def _found_nothing_at_all(result: _Result) -> bool:
+    """A search for any dish, within some limits, that was empty."""
+    found = result.structured
+    if found is None or found.get("restaurants"):
+        return False
+    filters = found.get("applied_filters") or {}
+    return not search_words(f"{filters.get('cuisine') or ''} {filters.get('query') or ''}")
+
+
+def _keep_limit(arguments: dict[str, Any], max_total: int) -> None:
+    """Adds the user's price limit to a dish being added, in case the model left it out.
+
+    The cart has it already, but forgets it if this dish replaces another restaurant's.
+    """
+    constraints = arguments.get("constraints") or {}
+    if not isinstance(constraints, dict):
+        return  # The tool explains what is wrong with it.
+    given = constraints.get("max_total")
+    if given is None or (type(given) is int and given > max_total):
+        arguments["constraints"] = {**constraints, "max_total": max_total}
+
+
+def _placed(message: StoredMessage) -> bool:
+    calls = [call for step in message.tool_trace or [] for call in step.get("calls") or []]
+    return any(
+        call["name"] == "place_order" and '"status":"placed"' in call["result"] for call in calls
+    )
+
+
+def _earlier_limit(history: list[StoredMessage]) -> int | None:
+    """The price limit last stated in this conversation, unless an order was placed since."""
+    for message in reversed(history):
+        if message.role == MessageRole.USER:
+            if limit := stated_limit(message.content):
+                return limit
+        elif _placed(message):
+            return None
+    return None
+
+
+def _open_gap(history: list[StoredMessage]) -> dict[str, Any] | None:
+    """The user's latest request, if the app said that nothing matches it at any price.
+
+    It is closed by an order, or by a later message whose own request was found.
+    """
+    for message in reversed(history):
+        calls = [call for step in message.tool_trace or [] for call in step.get("calls") or []]
+        gaps: list[dict[str, Any]] = [call["gap"] for call in calls if call.get("gap") is not None]
+        if any(gaps):
+            return next(gap for gap in gaps if gap)
+        if gaps or _placed(message):
+            return None
+    return None
+
+
+def _note_gap(message: str, gate: _Gate, result: _Result) -> dict[str, Any] | None:
     """Has the app say that what the user asked for is not available, or was left out as unsafe.
 
     Only when the search used the user's own words: the model also tries guesses of its own.
+    Returns what to remember for later messages: the gap, or {} if the request was found.
     """
     found = result.structured or {}
-    arguments = parse_arguments(call.arguments) or {}
-    asked = search_words(f"{arguments.get('cuisine') or ''} {arguments.get('query') or ''}")
-    if not set(asked) <= set(search_words(message)):
-        return
+    filters = found.get("applied_filters") or {}
+    asked = search_words(f"{filters.get('cuisine') or ''} {filters.get('query') or ''}")
+    if not asked or not set(asked) <= set(search_words(message)):
+        return None
     sentence, note = found.get("unavailable"), UNAVAILABLE_NOTE
+    gap: dict[str, Any] | None = {} if found.get("restaurants") else None
+    if sentence:
+        quantity = asked_quantity(message, asked)
+        gap = {"said": sentence, "quantity": quantity}
+        note += QUANTITY_NOTE.format(quantity) if quantity else ""
     rules = found.get("applied_constraints")
     if not sentence and rules:
         dropped = dropped_request(message, asked, Diet(rules["diet"]), rules["allergens"])
@@ -484,13 +598,14 @@ def _note_gap(message: str, call: ToolCall, gate: _Gate, result: _Result) -> Non
             sentence = f"Sorry, {dropped}, so I looked for {' '.join(asked)} without it."
             note = LEFT_OUT_NOTE
     if not sentence:
-        return
+        return gap
     gate.notice = gate.notice or sentence
     result.text = json.dumps(
         {**for_model(found), "app_note": note.format(sentence)},
         ensure_ascii=False,
         separators=(",", ":"),
     )
+    return gap
 
 
 async def _call(client: Client, name: str, arguments: dict[str, Any]) -> _Result:

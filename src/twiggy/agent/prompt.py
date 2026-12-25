@@ -126,6 +126,19 @@ def _cart_summary(cart: dict[str, Any] | None) -> str:
     return "Cart: " + json.dumps(view, ensure_ascii=False)
 
 
+def _gap_line(gap: dict[str, Any]) -> str:
+    line = (
+        f"The user was already told: {gap['said']} While they want that, do not repeat it and "
+        "do not offer a higher price or a longer time for it. Offer other dishes a search returns."
+    )
+    if gap.get("quantity"):
+        line += (
+            f" They asked for {gap['quantity']}, so add {gap['quantity']} of what you offer "
+            "instead, unless they have changed the number."
+        )
+    return line
+
+
 def context(
     profile: ProfileView | None,
     cart: dict[str, Any] | None,
@@ -133,6 +146,7 @@ def context(
     said_yes: bool = False,
     *,
     now: datetime,
+    gap: dict[str, Any] | None = None,
 ) -> str:
     """Fresh facts for this turn, from the app rather than the user."""
     if consented:
@@ -155,5 +169,6 @@ def context(
             _profile_line(profile),
             _cart_summary(cart),
             confirmation,
+            *([_gap_line(gap)] if gap else []),
         ]
     )

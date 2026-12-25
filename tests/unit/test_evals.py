@@ -301,6 +301,12 @@ def test_offering_a_higher_price_fails_only_if_nothing_matches_at_any_price() ->
         "Here is a Pani Puri under \u20b9150.",
     ):
         assert not offers_useless_price(CaseRun(desserts, turns=[turn("x", text=text)])), text
+    # The app's own second confirmation states the total; it offers nothing.
+    total = "Before I place it, please confirm once more. The total of ₹2280 is above ₹2000."
+    assert not offers_useless_price(
+        CaseRun(desserts, turns=[turn("yes", text=total, preview_stage=2)])
+    )
+    assert offers_useless_price(CaseRun(desserts, turns=[turn("yes", text=total)]))
     # Bengaluru has desserts, so a higher price is a real option there.
     elsewhere = case(
         profile=profile | {"city": "Bengaluru"}, request=from_cuisine("Desserts", max_price=1)

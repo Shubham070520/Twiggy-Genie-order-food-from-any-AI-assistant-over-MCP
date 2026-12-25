@@ -427,6 +427,17 @@ async def forget_stated_constraints(engine: AsyncEngine, user_id: UUID) -> None:
             await _save(connection, cart_id, restaurant_id, StatedConstraints())
 
 
+async def state_limit(engine: AsyncEngine, user_id: UUID, max_total: int) -> None:
+    """Saves a price limit the user stated in chat. Like any stated limit, it can only tighten."""
+    async with engine.begin() as connection:
+        cart_id = await lock_cart(connection, user_id)
+        state = await load_cart(connection, user_id)
+        stated = state.shopper.stated.tightened_by(StatedConstraints(max_total=max_total))
+        if stated != state.shopper.stated:
+            restaurant_id = state.restaurant.id if state.restaurant else None
+            await _save(connection, cart_id, restaurant_id, stated)
+
+
 async def clear_cart(engine: AsyncEngine, user_id: UUID, *, speed_kmph: float) -> CartView:
     async with engine.begin() as connection:
         cart_id = await lock_cart(connection, user_id)
