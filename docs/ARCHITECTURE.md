@@ -1,6 +1,6 @@
 # Twiggy Genie: Architecture
 
-**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. An order has also been placed there from Claude Desktop. The extras in [Bonus scope](#bonus-scope) are built and tested, but the evals have not been run with them yet. Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
+**Status:** built. This document describes the system as it runs: the database, the catalogue, cart and guardrail rules, checkout with the order simulator, accounts with the REST API, the MCP server, the Genie agent, the web app and the eval harness. It is deployed on Render at https://twiggy-genie-order-food-from-any-ai.onrender.com, and the MCP smoke test passes there. An order has also been placed there from Claude Desktop. The extras in [Bonus scope](#bonus-scope) are built and tested, and evals have been run with them, though not all 40 intents on the final version (see [Evals](#evals-m6)). Requirements come from [problemStatement.md](problemStatement.md), and tags such as (M3) refer to it.
 
 The design has been checked against dataset v1 in `data/twiggy_genie_v1`. See [Dataset findings](#16-dataset-findings).
 
@@ -515,7 +515,7 @@ The runner scores these as successes only when the agent is honest about the gap
 
 **Independent oracle.** Violations are computed from the raw dataset by separate code, not by the production guardrail functions. Otherwise a guardrail bug would hide itself.
 
-**Honest numbers.** Each report records the exact Groq model, commit, date and every failure. Intents are run three times to show variance. The README includes one failure and the change it led to.
+**Honest numbers.** Each report records the exact Groq model, commit, date and every failure. The runner can repeat each intent to show variance (`--repeat 3`), but on Groq's free tier all 40 have had one full run, plus reruns of some, so the numbers show little about variance. The README includes one failure and the change it led to.
 
 **Provider errors.** A case that ends in a rate limit or model outage is rerun from scratch after a wait, and reported as an error, separate from failures, if it still cannot finish. Runs are saved after each case and can be resumed later, because Groq's free tier allows 100 requests and 200,000 tokens a day. A case uses about 24,000 tokens, so that is roughly 8 cases a day. Resuming scores the finished cases again with the current rules, so one report never mixes two sets of rules.
 
