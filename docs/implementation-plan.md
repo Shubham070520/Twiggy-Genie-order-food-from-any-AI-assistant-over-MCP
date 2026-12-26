@@ -271,7 +271,7 @@ You will need to create these accounts and enter the secrets yourself.
 
 **Done when**
 
-- [ ] The full journey works on the deployed site, on desktop and on a phone. It works locally on both sizes; the app is now deployed, but the journey has not yet been checked there.
+- [x] The full journey works on the deployed site, on desktop and on a phone. Checked by hand on the live app on 26 December 2026: sign-up, ordering, tracking, cancelling, a stated price limit and the second confirmation on a computer, and a voice order on a phone.
 - [x] Refreshing mid-order loses nothing.
 
 **Milestone B:** the full product works.
@@ -342,7 +342,7 @@ Start only after Milestone C. Rerun the evals after each feature.
 - [x] Group orders: needs the migration `8d4f6a1b3c52`.
 - [x] Run `python -m twiggy.db upgrade` on Neon **before** deploying. Without the new tables, almost every request fails. Done on 25 December 2026.
 - [x] Rerun the evals, with the Hinglish cases beside their English originals (I01, I08, I12, I13). First run on 25 December: 4 of 8 passed, 0 violations. The four failed cases passed a retest after fixes. Of the older failures, I10, I17, I20 and I33 now pass and I05 failed again. Six intents that had passed before passed again. I05 and I34 were then fixed in code: I05 now passes. I34 first placed an order above the stated limit (2 violations), so the app now enforces stated price limits in code; it no longer orders, but still fails on wording.
-- [ ] Try voice with a real microphone, and a group order with two devices, on the live app.
+- [x] Try voice with a real microphone, and a group order with two devices, on the live app. Both worked on 26 December 2026.
 
 Bonus points require a feature to work live, so one finished feature is worth more than several partial ones.
 
